@@ -308,6 +308,39 @@ export function insertAfter(list: Task[], id: string, text = ''): Task | null {
 }
 
 /**
+ * 拖拽排序：把任务移动到目标任务的同级位置（before/after）。
+ * 目标在拖拽任务的子树内时拒绝（会成环）。子任务跟随移动。
+ */
+export function moveTask(list: Task[], id: string, targetId: string, placement: 'before' | 'after'): boolean {
+  if (id === targetId) return false
+  const src = findTask(list, id)
+  if (!src) return false
+  const target = findTask(list, targetId)
+  if (!target) return false
+  // 目标在拖拽任务子树内 → 成环，拒绝。
+  if (findTask(src.list[src.index].children, targetId)) return false
+  let targetIndex = target.index + (placement === 'after' ? 1 : 0)
+  const [moved] = src.list.splice(src.index, 1)
+  // 同一列表且源在插入点之前：移除后插入点前移一位。
+  if (src.list === target.list && src.index < targetIndex) targetIndex -= 1
+  target.list.splice(targetIndex, 0, moved)
+  return true
+}
+
+/** 拖拽排序：移动项目到目标项目位置（before/after）。 */
+export function moveProject(projects: Project[], id: string, targetId: string, placement: 'before' | 'after'): boolean {
+  if (id === targetId) return false
+  const from = projects.findIndex((p) => p.id === id)
+  const to = projects.findIndex((p) => p.id === targetId)
+  if (from < 0 || to < 0) return false
+  let targetIndex = to + (placement === 'after' ? 1 : 0)
+  const [moved] = projects.splice(from, 1)
+  if (from < targetIndex) targetIndex -= 1
+  projects.splice(targetIndex, 0, moved)
+  return true
+}
+
+/**
  * 解析 markdown checklist 文本为任务树（粘贴导入）。
  * 支持 "- [ ]" / "- [x]" 与不带勾选框的 "- " 项目；缩进层级决定父子关系
  * （2 空格或 Tab 一级；任意 2 空格倍数）。

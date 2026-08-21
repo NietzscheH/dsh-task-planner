@@ -161,47 +161,49 @@ async function main() {
   if (!savedTask || !savedTask.done) fail('API 里没有已保存且已勾选的任务')
   console.log('OK 变更已持久化到 host（API 可读到）')
 
-  // 8. 子任务与缩进（日任务板块内）
+  // 8. 子任务与缩进（markdown 键盘流：Enter 建行 → Tab 缩进）
   await evaluate(`(() => {
     const board = document.querySelector('[data-board="daily"]')
     const item = [...board.querySelectorAll('.tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '冒烟任务')
-    item.querySelector('.tp-check-btn[title="添加子任务"]').click()
+    item.querySelector('.tp-check-text-input').focus()
+    item.querySelector('.tp-check-text-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     return true
   })()`)
-  await sleep(300)
+  await sleep(400)
   const subtaskRow = await evaluate(`(() => {
     const input = document.activeElement
-    if (!input || !input.classList.contains('tp-check-text-input')) return false
+    if (!input || !input.classList.contains('tp-check-text-input') || input.value !== '') return false
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '子任务A')
     input.dispatchEvent(new Event('input', { bubbles: true }))
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
     return true
   })()`)
-  if (!subtaskRow) fail('子任务未进入编辑态')
+  if (!subtaskRow) fail('Enter 后未聚焦新的空行')
+  await sleep(400)
+  await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`)
   await sleep(300)
-  const subtask = await evaluate(`[...document.querySelectorAll('[data-board="daily"] .tp-check-text-input')].map(t => t.value).includes('子任务A')`)
-  if (!subtask) fail('子任务未显示')
-  console.log('OK 子任务已添加')
+  const subtask = await evaluate(`(() => {
+    const board = document.querySelector('[data-board="daily"]')
+    const parent = [...board.querySelectorAll('.tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '冒烟任务')
+    return parent && [...parent.querySelectorAll('.tp-check-children .tp-check-text-input')].some(t => t.value === '子任务A')
+  })()`)
+  if (!subtask) fail('Tab 缩进未生成子任务')
+  console.log('OK 子任务已添加（Enter + Tab）')
 
   await evaluate(SET_INPUT('[data-board="daily"] .tp-check-input', '缩进目标'))
   await sleep(100)
   await evaluate(`(() => { const i = document.querySelector('[data-board="daily"] .tp-check-input'); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true })()`)
-  await sleep(300)
-  await evaluate(`(() => {
-    const board = document.querySelector('[data-board="daily"]')
-    const item = [...board.querySelectorAll('.tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '缩进目标')
-    item.querySelector('.tp-check-btn[title*="缩进"]').click()
-    return true
-  })()`)
+  await sleep(400)
+  await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })); true`)
+  await sleep(400)
+  await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`)
   await sleep(300)
   const indented = await evaluate(`(() => {
-    const board = document.querySelector('[data-board="daily"]')
-    const parent = [...board.querySelectorAll('.tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '冒烟任务')
-    const texts = [...parent.querySelectorAll(':scope > .tp-check-children .tp-check-text-input')].map(t => t.value)
-    return texts.includes('缩进目标')
+    const input = [...document.querySelectorAll('[data-board="daily"] .tp-check-text-input')].find(t => t.value === '缩进目标')
+    return input ? !!input.closest('.tp-check-children') : false
   })()`)
   if (!indented) fail('缩进未生效')
-  console.log('OK 缩进生效')
+  console.log('OK 缩进生效（Tab）')
 
   // 9. 周任务顺延（语义：所查看的非当前周有未完成任务时可顺延到本周）
   await evaluate(`document.querySelector('[data-board="weekly"] .tp-icon-btn[title="上一周"]').click(); true`)

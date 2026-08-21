@@ -39,6 +39,19 @@ export function CheckIcon(props: SVGProps<SVGSVGElement>) {
   return base(props, <path d="M3.5 8.5l3 3 6-6.5" />)
 }
 
+export function GripIcon(props: SVGProps<SVGSVGElement>) {
+  return base(props, (
+    <>
+      <circle cx="5" cy="4" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="11" cy="4" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="5" cy="8" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="11" cy="8" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="5" cy="12" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="11" cy="12" r="0.9" fill="currentColor" stroke="none" />
+    </>
+  ))
+}
+
 export function StarIcon(props: SVGProps<SVGSVGElement>) {
   return base(props, <path d="M8 1.75l1.9 3.85 4.25.62-3.07 3 0.73 4.23L8 11.4l-3.81 2.05 0.73-4.23-3.07-3 4.25-.62L8 1.75z" />)
 }

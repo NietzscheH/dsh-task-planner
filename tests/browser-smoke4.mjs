@@ -235,6 +235,99 @@ async function main() {
   if (!pasted.hasA || !pasted.bIsChild || !pasted.cDone) fail(`粘贴导入结果不对: ${JSON.stringify(pasted)}`)
   console.log('OK 粘贴 markdown 清单导入（含层级与勾选态）')
 
+  // 7.5 悬浮操作只剩删除按钮
+  const actionsCount = await evaluate(`(() => {
+    const item = [...document.querySelectorAll('[data-board="daily"] .tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '键盘任务1')
+    return item.querySelectorAll('.tp-check-actions .tp-check-btn').length
+  })()`)
+  if (actionsCount !== 1) fail(`悬浮操作应为 1 个（删除），实际 ${actionsCount}`)
+  console.log('OK 悬浮操作仅保留删除按钮')
+
+  // 7.6 拖拽排序：把「键盘任务1」拖到「键盘任务3」之后
+  // 合成拖拽分三步派发（真实拖拽是分帧事件，React 需要在事件之间重渲染）
+  await evaluate(`(() => {
+    const board = document.querySelector('[data-board="daily"]')
+    const src = [...board.querySelectorAll('.tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '键盘任务1')
+    if (!src) return 'NO SRC'
+    window.__smokeDt = new DataTransfer()
+    src.querySelector('.tp-drag-handle').dispatchEvent(new DragEvent('dragstart', { dataTransfer: window.__smokeDt, bubbles: true, cancelable: true }))
+    return 'OK'
+  })()`)
+  await sleep(300)
+  await evaluate(`(() => {
+    const board = document.querySelector('[data-board="daily"]')
+    const target = [...board.querySelectorAll('.tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '键盘任务3')
+    if (!target) return 'NO TARGET'
+    const rect = target.getBoundingClientRect()
+    const opts = { dataTransfer: window.__smokeDt, bubbles: true, cancelable: true, clientY: rect.bottom - 2 }
+    target.dispatchEvent(new DragEvent('dragover', opts))
+    return 'OK'
+  })()`)
+  await sleep(200)
+  await evaluate(`(() => {
+    const board = document.querySelector('[data-board="daily"]')
+    const target = [...board.querySelectorAll('.tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '键盘任务3')
+    const rect = target.getBoundingClientRect()
+    const opts = { dataTransfer: window.__smokeDt, bubbles: true, cancelable: true, clientY: rect.bottom - 2 }
+    target.dispatchEvent(new DragEvent('drop', opts))
+    return 'OK'
+  })()`)
+  await sleep(800)
+  const orderAfterDrag = await evaluate(`(() => {
+    const board = document.querySelector('[data-board="daily"]')
+    const topLevel = [...board.querySelectorAll('.tp-check-list > .tp-check-item > .tp-check-row > .tp-check-text-input')].map(t => t.value)
+    const i1 = topLevel.indexOf('键盘任务1')
+    const i2 = topLevel.indexOf('键盘任务2')
+    const i3 = topLevel.indexOf('键盘任务3')
+    return { i1, i2, i3, ok: i3 >= 0 && i1 > i3 && i2 < i1 }
+  })()`)
+  if (!orderAfterDrag.ok) fail(`任务拖拽排序未生效: ${JSON.stringify(orderAfterDrag)}`)
+  console.log('OK 任务拖拽排序生效（键盘任务1 移到键盘任务3 之后）')
+
+  // 7.7 项目拖拽排序：新建两个项目，把后者拖到前者之前
+  await evaluate(SET_INPUT('.tp-proj-new-input', '拖拽项目A'))
+  await sleep(100)
+  await evaluate(`document.querySelector('.tp-proj-new .tp-btn[data-primary]').click(); true`)
+  await sleep(400)
+  await evaluate(SET_INPUT('.tp-proj-new-input', '拖拽项目B'))
+  await sleep(100)
+  await evaluate(`document.querySelector('.tp-proj-new .tp-btn[data-primary]').click(); true`)
+  await sleep(400)
+  await evaluate(`(() => {
+    const cards = [...document.querySelectorAll('.tp-proj-card[data-project-id]')]
+    const b = cards.find(c => c.querySelector('.tp-proj-title')?.textContent === '拖拽项目B')
+    if (!b) return 'NO CARD B'
+    window.__smokeDt = new DataTransfer()
+    b.querySelector('.tp-drag-handle').dispatchEvent(new DragEvent('dragstart', { dataTransfer: window.__smokeDt, bubbles: true, cancelable: true }))
+    return 'OK'
+  })()`)
+  await sleep(300)
+  await evaluate(`(() => {
+    const cards = [...document.querySelectorAll('.tp-proj-card[data-project-id]')]
+    const a = cards.find(c => c.querySelector('.tp-proj-title')?.textContent === '拖拽项目A')
+    if (!a) return 'NO CARD A'
+    const rect = a.getBoundingClientRect()
+    const opts = { dataTransfer: window.__smokeDt, bubbles: true, cancelable: true, clientX: rect.left + 2 }
+    a.dispatchEvent(new DragEvent('dragover', opts))
+    return 'OK'
+  })()`)
+  await sleep(200)
+  await evaluate(`(() => {
+    const cards = [...document.querySelectorAll('.tp-proj-card[data-project-id]')]
+    const a = cards.find(c => c.querySelector('.tp-proj-title')?.textContent === '拖拽项目A')
+    const rect = a.getBoundingClientRect()
+    const opts = { dataTransfer: window.__smokeDt, bubbles: true, cancelable: true, clientX: rect.left + 2 }
+    a.dispatchEvent(new DragEvent('drop', opts))
+    return 'OK'
+  })()`)
+  await sleep(800)
+  const projApi = await (await fetch(`${BASE}/api/taskplanner/state`)).json()
+  const projNames = projApi.projects.map((p) => p.name)
+  const ia = projNames.indexOf('拖拽项目A')
+  const ib = projNames.indexOf('拖拽项目B')
+  if (ia < 0 || ib < 0 || ib >= ia) fail(`项目拖拽排序未生效: ${JSON.stringify(projNames)}`)
+  console.log('OK 项目拖拽排序生效（拖拽项目B 移到 拖拽项目A 之前）')
+
   // 8. 导出 Markdown 文件
   await evaluate(`document.querySelector('.tp-icon-btn[title="导出 Markdown"]').click(); true`)
   await sleep(800)

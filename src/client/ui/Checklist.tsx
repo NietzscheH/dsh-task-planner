@@ -4,14 +4,15 @@
  * - Enter：提交并新建下一个同级空行（连续录入）；
  * - Tab / Shift+Tab：整行缩进 / 反向缩进（光标保持）；
  * - 空行 Backspace：删除并聚焦上一行；空行失焦自动删除；
- * - 顶部输入框支持粘贴 markdown checklist 文本批量导入。
+ * - 顶部输入框支持粘贴 markdown checklist 文本批量导入；
+ * - 拖拽手柄可对任务排序（落点上半=插前、下半=插后，支持跨层级移动）。
  */
-import { useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
+import { useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
 import {
-  addSubtask, addTask, indentTask, insertAfter, outdentTask, parseChecklistMarkdown,
+  addTask, indentTask, insertAfter, moveTask, outdentTask, parseChecklistMarkdown,
   removeTask, renameTask, toggleTask, type Task,
 } from '../../data'
-import { CheckIcon, IndentIcon, SubIcon, TrashIcon } from '../icons'
+import { CheckIcon, GripIcon, TrashIcon } from '../icons'
 
 export interface ChecklistProps {
   /** 当前列表（来自 dataStore 快照，随数据变更整体重渲染）。 */
@@ -34,10 +35,10 @@ function focusTaskInput(id: string): void {
   })
 }
 
+export type DropPlacement = 'before' | 'after'
+
 interface TaskRowProps {
   task: Task
-  /** 是否有上一个同级任务（决定能否缩进）。 */
-  indentable: boolean
   /** 上一个同级任务的 id（Backspace 聚焦目标）。 */
   prevId: string | null
   /** 父任务的 id（无上一同级时 Backspace 聚焦目标）。 */
@@ -45,9 +46,18 @@ interface TaskRowProps {
   mutate: ChecklistProps['mutate']
   /** 聚焦顶部输入框（列表已空时使用）。 */
   onFocusTop: () => void
+  /** 拖拽状态（由父级 Checklist 统一管理）。 */
+  dragId: string | null
+  /** 查询某任务的当前落点位置。 */
+  dropPlacementOf: (id: string) => DropPlacement | null
+  onDragStartTask: (id: string) => void
+  onDragEndTask: () => void
+  onDragOverRow: (e: DragEvent<HTMLDivElement>, id: string) => void
+  onDropRow: (e: DragEvent<HTMLDivElement>, id: string) => void
 }
 
-function TaskRow({ task, indentable, prevId, parentId, mutate, onFocusTop }: TaskRowProps): React.JSX.Element {
+function TaskRow(props: TaskRowProps): React.JSX.Element {
+  const { task, prevId, parentId, mutate, onFocusTop } = props
   const inputRef = useRef<HTMLInputElement | null>(null)
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -89,8 +99,27 @@ function TaskRow({ task, indentable, prevId, parentId, mutate, onFocusTop }: Tas
   }
 
   return (
-    <div className="tp-check-item" data-done={task.done || undefined}>
+    <div
+      className="tp-check-item"
+      data-done={task.done || undefined}
+      data-drop={props.dropPlacementOf(task.id) ?? undefined}
+      onDragOver={(e) => props.onDragOverRow(e, task.id)}
+      onDrop={(e) => props.onDropRow(e, task.id)}
+    >
       <div className="tp-check-row">
+        <span
+          className="tp-drag-handle"
+          draggable
+          title="拖拽排序"
+          onDragStart={(e) => {
+            e.dataTransfer.setData('text/plain', task.id)
+            e.dataTransfer.effectAllowed = 'move'
+            props.onDragStartTask(task.id)
+          }}
+          onDragEnd={() => props.onDragEndTask()}
+        >
+          <GripIcon />
+        </span>
         <button
           type="button"
           className="tp-check-box"
@@ -118,35 +147,8 @@ function TaskRow({ task, indentable, prevId, parentId, mutate, onFocusTop }: Tas
           <button
             type="button"
             className="tp-check-btn"
-            title="缩进为上一项的子任务（Tab）"
-            disabled={!indentable}
-            style={indentable ? undefined : { visibility: 'hidden' }}
-            onClick={() => {
-              mutate((root) => indentTask(root, task.id))
-              focusTaskInput(task.id)
-            }}
-          >
-            <IndentIcon />
-          </button>
-          <button
-            type="button"
-            className="tp-check-btn"
-            title="添加子任务"
-            onClick={() => {
-              const box: { value: Task | null } = { value: null }
-              mutate((root) => {
-                box.value = addSubtask(root, task.id, '')
-              })
-              if (box.value) focusTaskInput(box.value.id)
-            }}
-          >
-            <SubIcon />
-          </button>
-          <button
-            type="button"
-            className="tp-check-btn"
             data-danger
-            title="删除"
+            title="删除（空行可直接按 Backspace）"
             onClick={() => mutate((root) => removeTask(root, task.id))}
           >
             <TrashIcon />
@@ -158,12 +160,10 @@ function TaskRow({ task, indentable, prevId, parentId, mutate, onFocusTop }: Tas
           {task.children.map((child, index) => (
             <TaskRow
               key={child.id}
+              {...props}
               task={child}
-              indentable={index > 0}
               prevId={index > 0 ? task.children[index - 1].id : null}
               parentId={task.id}
-              mutate={mutate}
-              onFocusTop={onFocusTop}
             />
           ))}
         </div>
@@ -174,6 +174,8 @@ function TaskRow({ task, indentable, prevId, parentId, mutate, onFocusTop }: Tas
 
 export function Checklist({ list, mutate, placeholder }: ChecklistProps): React.JSX.Element {
   const [draft, setDraft] = useState('')
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [drop, setDrop] = useState<{ id: string; placement: DropPlacement } | null>(null)
   const topRef = useRef<HTMLInputElement | null>(null)
 
   const addFromTop = () => {
@@ -202,6 +204,39 @@ export function Checklist({ list, mutate, placeholder }: ChecklistProps): React.
       }
     })
     if (box.value) focusTaskInput(box.value)
+  }
+
+  const handleDragOver = (e: DragEvent<HTMLDivElement>, id: string) => {
+    if (!dragId) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+    const rect = e.currentTarget.getBoundingClientRect()
+    const placement: DropPlacement = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+    setDrop((current) => (current?.id === id && current.placement === placement ? current : { id, placement }))
+  }
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>, id: string) => {
+    if (!dragId) return
+    e.preventDefault()
+    const rect = e.currentTarget.getBoundingClientRect()
+    const placement: DropPlacement = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+    mutate((root) => moveTask(root, dragId, id, placement))
+    setDragId(null)
+    setDrop(null)
+  }
+
+  const rowProps = {
+    mutate,
+    onFocusTop: () => topRef.current?.focus(),
+    dragId,
+    dropPlacementOf: (id: string) => (drop?.id === id ? drop.placement : null),
+    onDragStartTask: (id: string) => setDragId(id),
+    onDragEndTask: () => {
+      setDragId(null)
+      setDrop(null)
+    },
+    onDragOverRow: handleDragOver,
+    onDropRow: handleDrop,
   }
 
   return (
@@ -236,12 +271,10 @@ export function Checklist({ list, mutate, placeholder }: ChecklistProps): React.
           {list.map((task, index) => (
             <TaskRow
               key={task.id}
+              {...rowProps}
               task={task}
-              indentable={index > 0}
               prevId={index > 0 ? list[index - 1].id : null}
               parentId={null}
-              mutate={mutate}
-              onFocusTop={() => topRef.current?.focus()}
             />
           ))}
         </div>
