@@ -70,14 +70,16 @@ const CSS = `
 .tp-cal-week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:6px}
 .tp-cal-weekday{text-align:center;font-size:12px;color:var(--dsw-alias-label-tertiary,#818b98);padding:1px 0}
 .tp-cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
-.tp-cal-cell{position:relative;min-height:54px;padding:4px 5px;border:1px solid var(--dsw-alias-border-l2,#d1d9e0);border-radius:8px;background:var(--dsw-alias-bg-base,transparent);display:flex;flex-direction:column;gap:3px;overflow:hidden}
+.tp-cal-cell{position:relative;min-height:54px;padding:4px 5px;border:1px solid var(--dsw-alias-border-l2,#d1d9e0);border-radius:8px;background:var(--dsw-alias-bg-base,transparent);display:flex;flex-direction:column;gap:3px;overflow:hidden;transition:box-shadow .12s ease}
+.tp-cal-cell:hover{box-shadow:var(--dsw-shadow-lv2,0 2px 8px rgba(0,0,0,.18))}
 .tp-cal-cell[data-other]{opacity:.45}
 .tp-cal-cell[data-today]{border-color:var(--dsw-alias-brand-primary,#2f81f7);box-shadow:inset 0 0 0 1px var(--dsw-alias-brand-primary,#2f81f7)}
+.tp-cal-cell[data-today]:hover{box-shadow:inset 0 0 0 1px var(--dsw-alias-brand-primary,#2f81f7),var(--dsw-shadow-lv2,0 2px 8px rgba(0,0,0,.18))}
 .tp-cal-cell[data-drop]{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 .tp-cal-cell[data-selected]{background:color-mix(in srgb,var(--dsw-alias-brand-primary,#2f81f7) 6%,transparent)}
 .tp-cal-day{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--dsw-alias-label-secondary,#59636e)}
 .tp-cal-day[data-today]{color:var(--dsw-alias-brand-primary,#2f81f7);font-weight:700}
-.tp-cal-plus{display:none;width:18px;height:18px;align-items:center;justify-content:center;border:0;border-radius:5px;background:transparent;color:var(--dsw-alias-label-tertiary,#818b98);cursor:pointer}
+.tp-cal-plus{position:absolute;top:4px;right:4px;display:none;width:18px;height:18px;align-items:center;justify-content:center;border:0;border-radius:5px;background:var(--dsw-alias-bg-base,transparent);color:var(--dsw-alias-label-tertiary,#818b98);cursor:pointer}
 .tp-cal-cell:hover .tp-cal-plus{display:inline-flex}
 .tp-cal-plus:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#1f2328)}
 .tp-cal-chip{display:block;width:100%;padding:1px 6px;border:0;border-radius:5px;color:#fff;font-size:12px;line-height:17px;text-align:left;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;cursor:pointer;background:var(--chip)}

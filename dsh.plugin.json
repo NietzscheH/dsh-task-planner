@@ -2,9 +2,9 @@
   "id": "dsh-task-planner",
   "version": "0.1.0",
   "main": "./lib/index.js",
-  "description": "DSH 日程与任务插件：侧边栏按钮打开 Web 面板，含月历标签、日/月/项目 checklist 板块，数据持久化到 host 的 JSON 存储。",
+  "description": "DSH 日程与任务插件：侧边栏月历缩略图按钮打开 Web 面板，含月历标签、日/周任务、项目卡片板块，数据持久化到 host 的 JSON 存储。",
   "engines": {
-    "dsh": "0.0.1-rc.5 || ^0.1.0-rc.6"
+    "dsh": "0.0.1-rc.5 || 0.1.x || >=0.1.1-rc.2"
   },
   "contributes": {
     "tools": [],
