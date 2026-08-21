@@ -1,0 +1,285 @@
+/**
+ * 浏览器冒烟测试 4：侧边栏月历缩略图、点击日期格跳转日/周任务、
+ * markdown 式键盘交互（Enter 链 / Tab 缩进 / Shift+Tab / Backspace）、
+ * 粘贴 markdown 导入、导出 Markdown 文件。
+ * 数据安全：开始前快照、结束后还原（与 smoke1-3 同模式）。
+ * 前置：3081 测试实例 + 9222 CDP Chrome。
+ * 运行：node tests/browser-smoke4.mjs [baseUrl]
+ */
+const BASE = process.argv[2] ?? 'http://127.0.0.1:3081'
+const CDP_BASE = 'http://127.0.0.1:9222'
+const DL_DIR = '/tmp/dsh-smoke4-dl'
+
+function fail(message) {
+  throw new Error(`FAIL: ${message}`)
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+async function snapshotState() {
+  const res = await fetch(`${BASE}/api/taskplanner/state`)
+  if (!res.ok) throw new Error(`快照失败 HTTP ${res.status}`)
+  return res.json()
+}
+
+async function restoreState(data) {
+  await fetch(`${BASE}/api/taskplanner/state`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  })
+}
+
+async function main() {
+  const { rmSync, mkdirSync, existsSync, readdirSync, readFileSync } = await import('node:fs')
+  rmSync(DL_DIR, { recursive: true, force: true })
+  mkdirSync(DL_DIR, { recursive: true })
+
+  const tab = await (await fetch(`${CDP_BASE}/json/new?url=about:blank`, { method: 'PUT' })).json()
+  const ws = new WebSocket(tab.webSocketDebuggerUrl)
+  await new Promise((resolve, reject) => {
+    ws.addEventListener('open', resolve)
+    ws.addEventListener('error', reject)
+  })
+  let nextId = 0
+  const pending = new Map()
+  ws.addEventListener('message', (event) => {
+    const message = JSON.parse(event.data)
+    if (message.id !== undefined) {
+      const waiter = pending.get(message.id)
+      if (waiter) {
+        pending.delete(message.id)
+        message.error ? waiter.reject(new Error(message.error.message)) : waiter.resolve(message.result)
+      }
+    }
+  })
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    const id = ++nextId
+    pending.set(id, { resolve, reject })
+    ws.send(JSON.stringify({ id, method, params }))
+  })
+  const evaluate = async (expression, awaitPromise = true) => {
+    const result = await send('Runtime.evaluate', { expression, awaitPromise, returnByValue: true })
+    if (result.exceptionDetails) fail(`页面脚本异常: ${result.exceptionDetails.exception?.description ?? result.exceptionDetails.text}`)
+    return result.result.value
+  }
+  const SET_INPUT = (selector, value) => `(() => {
+    const input = document.querySelector(${JSON.stringify(selector)})
+    if (!input) return false
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)})
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    return true
+  })()`
+
+  await send('Page.enable')
+  await send('Runtime.enable')
+  await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DL_DIR })
+  await send('Page.navigate', { url: `${BASE}/` })
+  await sleep(6000)
+
+  // 1. 缩略图存在（headless 下侧边栏折叠为窄轨 → 纯色点日历 42 格）
+  const thumb = await evaluate(`({
+    exists: !!document.querySelector('.tp-mini-cal'),
+    railCells: document.querySelectorAll('.tp-mini-rail-cell').length,
+    wide: document.querySelector('.tp-mini-cal').dataset.wide !== undefined,
+  })`)
+  if (!thumb.exists) fail('侧边栏月历缩略图未出现')
+  if (thumb.wide) {
+    const wideCells = await evaluate(`document.querySelectorAll('.tp-mini-cell').length`)
+    if (wideCells !== 42) fail(`展开缩略图应为 42 格，实际 ${wideCells}`)
+    console.log(`OK 缩略图（展开模式，42 格）`)
+  } else {
+    if (thumb.railCells !== 42) fail(`窄轨色点日历应为 42 格，实际 ${thumb.railCells}`)
+    console.log('OK 缩略图（窄轨纯色点模式，42 格）')
+  }
+
+  // 2. 点缩略图容器打开面板
+  await evaluate(`document.querySelector('.tp-mini-cal').click(); true`)
+  await sleep(500)
+  if (!(await evaluate(`!!document.querySelector('.tp-overlay')`))) fail('点缩略图未打开面板')
+  console.log('OK 点缩略图打开面板')
+
+  // 3. 点击日期格：日/周任务跳转（+7 天跨周；若跨月先翻页）
+  const jump = await evaluate(`(() => {
+    const d = new Date()
+    d.setDate(d.getDate() + 7)
+    const target = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+    let cell = document.querySelector('.tp-cal-cell[data-date="' + target + '"]')
+    if (!cell) {
+      document.querySelector('.tp-cal-nav-side .tp-icon-btn[title="下一月"]').click()
+      cell = document.querySelector('.tp-cal-cell[data-date="' + target + '"]')
+    }
+    if (!cell) return { ok: false }
+    const beforeDaily = document.querySelector('[data-board="daily"] .tp-check-title').textContent
+    const beforeWeekly = document.querySelector('[data-board="weekly"] .tp-check-title').textContent
+    cell.click()
+    return { ok: true, target, beforeDaily, beforeWeekly }
+  })()`)
+  if (!jump.ok) fail('未找到目标日期格')
+  await sleep(400)
+  const afterJump = await evaluate(`(() => {
+    const d = new Date()
+    d.setDate(d.getDate() + 7)
+    const day = d.getDate()
+    const daily = document.querySelector('[data-board="daily"] .tp-check-title').textContent
+    const weekly = document.querySelector('[data-board="weekly"] .tp-check-title').textContent
+    return { daily, weekly, dailyChanged: daily.includes(' ' + day + ' 日') }
+  })()`)
+  if (!afterJump.dailyChanged) fail(`日任务未跳到目标日期: ${afterJump.daily}`)
+  if (afterJump.weekly === jump.beforeWeekly) fail(`周任务未跳到目标周: ${afterJump.weekly}`)
+  console.log(`OK 点击日期格跳转：日任务=${afterJump.daily}，周任务=${afterJump.weekly}`)
+  // 跳回今天并回到本月（复原视图状态）
+  await evaluate(`(() => {
+    const back = document.querySelector('.tp-cal-nav-side .tp-btn[title="回到本月"]')
+    if (back) back.click()
+    const cell = document.querySelector('.tp-cal-cell[data-today]')
+    if (cell) cell.click()
+    return true
+  })()`)
+  await sleep(300)
+
+  // 4. markdown 键盘链：顶部输入 Enter → 聚焦新行 → 行内 Enter 链
+  const dailyInput = `[data-board="daily"] .tp-check-input`
+  await evaluate(SET_INPUT(dailyInput, '键盘任务1'))
+  await sleep(100)
+  await evaluate(`(() => { const i = document.querySelector('${dailyInput}'); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true })()`)
+  await sleep(400)
+  const row1Focused = await evaluate(`(() => {
+    const el = document.activeElement
+    return el && el.classList.contains('tp-check-text-input') && el.value === '键盘任务1'
+  })()`)
+  if (!row1Focused) fail('顶部 Enter 后未聚焦新任务行')
+  await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); true`)
+  await sleep(400)
+  const emptyRowFocused = await evaluate(`document.activeElement && document.activeElement.classList.contains('tp-check-text-input') && document.activeElement.value === ''`)
+  if (!emptyRowFocused) fail('行内 Enter 后未聚焦新的空行')
+  await evaluate(`(() => { const input = document.activeElement; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '键盘任务2'); input.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
+  await sleep(100)
+  await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); true`)
+  await sleep(400)
+  await evaluate(`(() => { const input = document.activeElement; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '键盘任务3'); input.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
+  await sleep(100)
+  await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`)
+  await sleep(400)
+  const chain = await evaluate(`(() => {
+    const values = [...document.querySelectorAll('[data-board="daily"] .tp-check-text-input')].map(t => t.value)
+    return values.filter(v => v.startsWith('键盘任务'))
+  })()`)
+  if (JSON.stringify(chain) !== JSON.stringify(['键盘任务1', '键盘任务2', '键盘任务3'])) fail(`Enter 链结果不对: ${JSON.stringify(chain)}`)
+  console.log('OK Enter 连续录入链生效')
+
+  // 5. Tab 缩进 / Shift+Tab 反缩进
+  await evaluate(`(() => {
+    const input = [...document.querySelectorAll('[data-board="daily"] .tp-check-text-input')].find(t => t.value === '键盘任务2')
+    input.focus()
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    return true
+  })()`)
+  await sleep(400)
+  const indented = await evaluate(`(() => {
+    const item1 = [...document.querySelectorAll('[data-board="daily"] .tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '键盘任务1')
+    return [...item1.querySelectorAll('.tp-check-children .tp-check-text-input')].some(t => t.value === '键盘任务2')
+  })()`)
+  if (!indented) fail('Tab 缩进未生效')
+  await evaluate(`(() => {
+    const input = [...document.querySelectorAll('[data-board="daily"] .tp-check-text-input')].find(t => t.value === '键盘任务2')
+    input.focus()
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }))
+    return true
+  })()`)
+  await sleep(400)
+  const outdented = await evaluate(`(() => {
+    const topInputs = [...document.querySelectorAll('[data-board="daily"] .tp-check-list > .tp-check-item > .tp-check-row > .tp-check-text-input')].map(t => t.value)
+    return topInputs.includes('键盘任务2')
+  })()`)
+  if (!outdented) fail('Shift+Tab 反缩进未生效')
+  console.log('OK Tab 缩进 / Shift+Tab 反缩进生效')
+
+  // 6. 空行 Backspace 删除
+  await evaluate(`(() => {
+    const input = [...document.querySelectorAll('[data-board="daily"] .tp-check-text-input')].find(t => t.value === '键盘任务3')
+    input.focus()
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) // 造一个空行
+    return true
+  })()`)
+  await sleep(400)
+  const emptyFocused = await evaluate(`document.activeElement.classList.contains('tp-check-text-input') && document.activeElement.value === ''`)
+  if (!emptyFocused) fail('未聚焦空行')
+  await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true })); true`)
+  await sleep(400)
+  const backspaced = await evaluate(`(() => {
+    const emptyCount = [...document.querySelectorAll('[data-board="daily"] .tp-check-text-input')].filter(t => t.value === '').length
+    const focused = document.activeElement
+    return { emptyCount, focusedIsTask3: focused?.value === '键盘任务3' }
+  })()`)
+  if (backspaced.emptyCount > 0 || !backspaced.focusedIsTask3) fail(`空行 Backspace 删除异常: ${JSON.stringify(backspaced)}`)
+  console.log('OK 空行 Backspace 删除并聚焦上一行')
+
+  // 7. 粘贴 markdown 导入
+  await evaluate(`(() => {
+    const input = document.querySelector('[data-board="daily"] .tp-check-input')
+    input.focus()
+    const dt = new DataTransfer()
+    dt.setData('text/plain', '- [ ] 粘贴A\\n  - [ ] 粘贴B\\n- [x] 粘贴C')
+    input.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+    return true
+  })()`)
+  await sleep(500)
+  const pasted = await evaluate(`(() => {
+    const values = [...document.querySelectorAll('[data-board="daily"] .tp-check-text-input')].map(t => t.value)
+    const a = [...document.querySelectorAll('[data-board="daily"] .tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '粘贴A')
+    const bIsChild = a && [...a.querySelectorAll('.tp-check-children .tp-check-text-input')].some(t => t.value === '粘贴B')
+    const cDone = [...document.querySelectorAll('[data-board="daily"] .tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '粘贴C')?.dataset.done === 'true'
+    return { hasA: values.includes('粘贴A'), bIsChild, cDone }
+  })()`)
+  if (!pasted.hasA || !pasted.bIsChild || !pasted.cDone) fail(`粘贴导入结果不对: ${JSON.stringify(pasted)}`)
+  console.log('OK 粘贴 markdown 清单导入（含层级与勾选态）')
+
+  // 8. 导出 Markdown 文件
+  await evaluate(`document.querySelector('.tp-icon-btn[title="导出 Markdown"]').click(); true`)
+  await sleep(800)
+  let md = null
+  if (existsSync(DL_DIR)) {
+    const name = readdirSync(DL_DIR).find((f) => f.endsWith('.md'))
+    if (name) md = readFileSync(`${DL_DIR}/${name}`, 'utf8')
+  }
+  if (!md) fail('Markdown 导出文件未下载')
+  if (!md.includes('- [ ] 键盘任务1') || !md.includes('- [x] 粘贴C')) fail(`Markdown 导出内容不对: ${md.slice(0, 200)}`)
+  console.log('OK 导出 Markdown 文件内容正确')
+
+  // 9. 缩略图日期格点击 = 打开面板并跳转（在面板打开状态下先关闭再测）
+  await evaluate(`document.querySelector('.tp-mini-cal').click(); true`) // 关面板
+  await sleep(300)
+  await evaluate(`(() => {
+    const cells = [...document.querySelectorAll('.tp-mini-rail-cell[data-date]')]
+    if (cells.length === 0) return false
+    cells[0].click()
+    return true
+  })()`)
+  await sleep(400)
+  const thumbJump = await evaluate(`(() => {
+    const open = !!document.querySelector('.tp-overlay')
+    const firstDate = document.querySelector('.tp-mini-rail-cell[data-date]')?.dataset.date ?? null
+    const selected = document.querySelector('.tp-cal-cell[data-selected]')?.dataset.date ?? null
+    return { open, firstDate, selected }
+  })()`)
+  if (!thumbJump.open) fail('点缩略图日期格未打开面板')
+  if (thumbJump.firstDate !== thumbJump.selected) fail(`缩略图跳转日期不一致: 点击 ${thumbJump.firstDate}，选中 ${thumbJump.selected}`)
+  console.log(`OK 缩略图日期格点击 → 打开面板并选中 ${thumbJump.selected}`)
+
+  ws.close()
+  await sleep(1500)
+  console.log('ALL PASS')
+}
+
+const original = await snapshotState()
+try {
+  await main()
+} catch (error) {
+  await restoreState(original).catch(() => {})
+  console.error(error.stack ?? String(error))
+  process.exit(1)
+}
+await restoreState(original).catch(() => {})
+console.log('已还原用户数据快照')
+process.exit(0)

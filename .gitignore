@@ -1,0 +1,5 @@
+node_modules/
+lib/
+tests/browser-smoke.png
+*.log
+.DS_Store

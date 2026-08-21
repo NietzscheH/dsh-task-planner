@@ -1,0 +1,123 @@
+/**
+ * 日任务与周任务 checklist 板块。
+ * 日任务按日期独立存储、周任务按周（周一日期）独立存储，均可前后翻看；
+ * 翻到非当前日期/周时提供「顺延」按钮，把未完成任务搬到今天/本周。
+ */
+import { useMemo } from 'react'
+import {
+  addDays, addWeeks, currentWeekKey, formatDayLabel, formatWeekLabel, moveUnfinished,
+  taskStats, todayKey, type Task, type TaskPlannerData,
+} from '../../data'
+import { ChevronLeftIcon, ChevronRightIcon } from '../icons'
+import { dataStore, mutateData, panelStore, usePanelState } from '../store'
+import { Checklist } from './Checklist'
+
+export type ChecklistKind = 'daily' | 'weekly'
+
+function boardInfo(data: TaskPlannerData, kind: ChecklistKind): {
+  key: string
+  list: Task[]
+  isCurrent: boolean
+  title: string
+  currentLabel: string
+} {
+  if (kind === 'daily') {
+    const key = panelStore.getSnapshot().dailyDate
+    const list = data.daily[key] ?? []
+    return { key, list, isCurrent: key === todayKey(), title: formatDayLabel(key), currentLabel: '今天' }
+  }
+  const key = panelStore.getSnapshot().weeklyWeek
+  const list = data.weekly[key] ?? []
+  return { key, list, isCurrent: key === currentWeekKey(), title: formatWeekLabel(key), currentLabel: '本周' }
+}
+
+function shift(state: PanelViewState, kind: ChecklistKind, delta: number): void {
+  if (kind === 'daily') state.dailyDate = addDays(state.dailyDate, delta)
+  else state.weeklyWeek = addWeeks(state.weeklyWeek, delta)
+}
+
+interface PanelViewState {
+  dailyDate: string
+  weeklyWeek: string
+}
+
+function resetToCurrent(state: PanelViewState, kind: ChecklistKind): void {
+  if (kind === 'daily') state.dailyDate = todayKey()
+  else state.weeklyWeek = currentWeekKey()
+}
+
+export function ChecklistBoard({ kind }: { kind: ChecklistKind }): React.JSX.Element {
+  const panel = usePanelState()
+  const data = dataStore.getSnapshot().data
+
+  const { key, list, isCurrent, title, currentLabel } = boardInfo(data, kind)
+  const stats = useMemo(() => taskStats(list), [list])
+
+  const mutate = (fn: (root: Task[]) => void) => {
+    mutateData((d) => {
+      const root = kind === 'daily' ? (d.daily[key] ??= []) : (d.weekly[key] ??= [])
+      fn(root)
+    })
+  }
+
+  const roll = () => {
+    mutateData((d) => {
+      const source = kind === 'daily' ? (d.daily[key] ??= []) : (d.weekly[key] ??= [])
+      const target = kind === 'daily' ? (d.daily[todayKey()] ??= []) : (d.weekly[currentWeekKey()] ??= [])
+      moveUnfinished(source, target)
+    })
+  }
+
+  const progress = stats.total === 0 ? 0 : Math.round((stats.done / stats.total) * 100)
+  const unfinished = stats.total - stats.done
+
+  return (
+    <div>
+      <div className="tp-check-head">
+        <span className="tp-check-title">{title}</span>
+        <span className="tp-check-count">{stats.done}/{stats.total}</span>
+      </div>
+      <div className="tp-check-nav">
+        <button
+          type="button" className="tp-icon-btn" title={kind === 'daily' ? '前一天' : '上一周'}
+          onClick={() => panelStore.update((s) => shift(s, kind, -1))}
+        >
+          <ChevronLeftIcon />
+        </button>
+        <button
+          type="button" className="tp-icon-btn" title={kind === 'daily' ? '后一天' : '下一周'}
+          onClick={() => panelStore.update((s) => shift(s, kind, 1))}
+        >
+          <ChevronRightIcon />
+        </button>
+        {!isCurrent ? (
+          <button
+            type="button" className="tp-btn" title={`回到${currentLabel}`}
+            onClick={() => panelStore.update((s) => resetToCurrent(s, kind))}
+          >
+            {currentLabel}
+          </button>
+        ) : null}
+        <div className="tp-check-progress">
+          <div className="tp-check-bar">
+            <div className="tp-check-bar-fill" style={{ width: `${progress}%` }} />
+          </div>
+        </div>
+      </div>
+
+      {!isCurrent && unfinished > 0 ? (
+        <div style={{ marginBottom: 10 }}>
+          <button type="button" className="tp-btn" data-primary onClick={roll}>
+            顺延 {unfinished} 个未完成任务到{currentLabel}
+          </button>
+        </div>
+      ) : null}
+
+      <Checklist
+        list={list}
+        mutate={mutate}
+        placeholder={kind === 'daily' ? '添加当天任务…' : '添加本周任务…'}
+      />
+    </div>
+  )
+}
