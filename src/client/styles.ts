@@ -25,6 +25,8 @@ const CSS = `
 .tp-btn[data-primary]:hover{filter:brightness(.95)}
 .tp-btn:disabled{opacity:.5;cursor:not-allowed}
 .tp-btn[data-saved]{border-color:var(--dsw-alias-state-success-primary,#2da44e);color:var(--dsw-alias-state-success-primary,#2da44e)}
+.tp-btn[data-danger]{border-color:var(--dsw-alias-state-error-primary,#e5484d);background:var(--dsw-alias-state-error-primary,#e5484d);color:#fff}
+.tp-btn[data-danger]:hover{filter:brightness(.95)}
 .tp-btn[data-saved] svg{fill:currentColor;stroke:none}
 
 /* 单页布局：上区三列（月历宽 + 日/周任务窄列），下区项目卡 */
@@ -43,6 +45,13 @@ const CSS = `
 .tp-archive-item{display:flex;align-items:center;gap:8px;padding:7px 8px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary,#1f2328);cursor:pointer;font-size:13px;text-align:left}
 .tp-archive-item:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 .tp-archive-item-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 删除确认弹窗 */
+.tp-confirm-backdrop{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:var(--dsw-alias-bg-overlay,rgba(0,0,0,.45))}
+.tp-confirm-box{display:flex;flex-direction:column;gap:10px;width:min(360px,90vw);padding:16px;border:1px solid var(--dsw-alias-border-l2,#d1d9e0);border-radius:12px;background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2,#fff));box-shadow:var(--dsw-shadow-lv3,0 12px 32px rgba(0,0,0,.2));color:var(--dsw-alias-label-primary,#1f2328)}
+.tp-confirm-title{font-size:15px;font-weight:600}
+.tp-confirm-message{font-size:13px;line-height:19px;color:var(--dsw-alias-label-secondary,#59636e)}
+.tp-confirm-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:2px}
 
 /* 常用标签条 */
 .tp-presets{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 10px;margin-bottom:12px;border:1px dashed var(--dsw-alias-border-l2,#d1d9e0);border-radius:10px}
@@ -134,7 +143,7 @@ const CSS = `
 .tp-proj-count{flex:none;font-size:12px;color:var(--dsw-alias-label-tertiary,#818b98)}
 
 /* 侧边栏月历缩略图 */
-.tp-mini-cal{display:flex;flex-direction:column;gap:3px;align-items:stretch;max-width:100%;padding:6px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary,#1f2328);cursor:pointer;text-align:left}
+.tp-mini-cal{display:flex;flex-direction:column;gap:3px;align-items:stretch;max-width:100%;padding:5px 2px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary,#1f2328);cursor:pointer;text-align:left}
 .tp-mini-cal:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 .tp-mini-cal[data-active]{background:color-mix(in srgb,var(--dsw-alias-brand-primary,#2f81f7) 10%,transparent)}
 .tp-mini-head{display:flex;justify-content:center;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary,#59636e)}

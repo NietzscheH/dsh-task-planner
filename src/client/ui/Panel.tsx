@@ -12,20 +12,12 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { normalizeData, serializeTasksMarkdown, todayKey } from '../../data'
+import { sidebarWidth } from '../layout'
 import { CloseIcon, DocIcon, DownloadIcon, RefreshIcon, UploadIcon } from '../icons'
 import { dataStore, panelStore, retryLoad, saveNow, useDataState, usePanelState } from '../store'
 import { CalendarBoard } from './CalendarBoard'
 import { ChecklistBoard } from './ChecklistBoard'
 import { ProjectsBoard } from './ProjectsBoard'
-
-/** 读取 shell 侧边栏列的当前宽度；结构不符时返回 0（全屏回退）。 */
-function sidebarWidth(): number {
-  const overlay = document.querySelector('[data-shell-overlay]')
-  const frame = overlay?.parentElement
-  const sidebarCol = frame?.firstElementChild
-  if (!(sidebarCol instanceof HTMLElement)) return 0
-  return Math.round(sidebarCol.getBoundingClientRect().width)
-}
 
 function exportData(): void {
   const data = dataStore.getSnapshot().data

@@ -10,9 +10,10 @@
 import { useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
 import {
   addTask, indentTask, insertAfter, moveTask, outdentTask, parseChecklistMarkdown,
-  removeTask, renameTask, toggleTask, type Task,
+  removeTask, renameTask, taskStats, toggleTask, type Task,
 } from '../../data'
 import { CheckIcon, GripIcon, TrashIcon } from '../icons'
+import { ConfirmDialog } from './ConfirmDialog'
 
 export interface ChecklistProps {
   /** 当前列表（来自 dataStore 快照，随数据变更整体重渲染）。 */
@@ -54,6 +55,8 @@ interface TaskRowProps {
   onDragEndTask: () => void
   onDragOverRow: (e: DragEvent<HTMLDivElement>, id: string) => void
   onDropRow: (e: DragEvent<HTMLDivElement>, id: string) => void
+  /** 请求删除（有子任务时由父级弹确认，无子任务直接删）。 */
+  onRequestDelete: (task: Task) => void
 }
 
 function TaskRow(props: TaskRowProps): React.JSX.Element {
@@ -149,7 +152,7 @@ function TaskRow(props: TaskRowProps): React.JSX.Element {
             className="tp-check-btn"
             data-danger
             title="删除（空行可直接按 Backspace）"
-            onClick={() => mutate((root) => removeTask(root, task.id))}
+            onClick={() => props.onRequestDelete(task)}
           >
             <TrashIcon />
           </button>
@@ -176,7 +179,17 @@ export function Checklist({ list, mutate, placeholder }: ChecklistProps): React.
   const [draft, setDraft] = useState('')
   const [dragId, setDragId] = useState<string | null>(null)
   const [drop, setDrop] = useState<{ id: string; placement: DropPlacement } | null>(null)
+  const [confirm, setConfirm] = useState<Task | null>(null)
   const topRef = useRef<HTMLInputElement | null>(null)
+
+  /** 删除：无子任务直接删；有子任务弹确认。 */
+  const requestDelete = (task: Task) => {
+    if (task.children.length === 0) {
+      mutate((root) => removeTask(root, task.id))
+      return
+    }
+    setConfirm(task)
+  }
 
   const addFromTop = () => {
     const text = draft.trim()
@@ -237,6 +250,7 @@ export function Checklist({ list, mutate, placeholder }: ChecklistProps): React.
     },
     onDragOverRow: handleDragOver,
     onDropRow: handleDrop,
+    onRequestDelete: requestDelete,
   }
 
   return (
@@ -279,6 +293,17 @@ export function Checklist({ list, mutate, placeholder }: ChecklistProps): React.
           ))}
         </div>
       )}
+      {confirm ? (
+        <ConfirmDialog
+          title="删除任务"
+          message={`将删除「${confirm.text.trim() || '（空任务）'}」及其 ${taskStats(confirm.children).total} 个子任务。`}
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => {
+            mutate((root) => removeTask(root, confirm.id))
+            setConfirm(null)
+          }}
+        />
+      ) : null}
     </div>
   )
 }

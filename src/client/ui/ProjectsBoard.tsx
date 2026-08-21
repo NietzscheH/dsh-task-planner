@@ -9,6 +9,7 @@ import { moveProject, newId, taskStats, type Project, type Task } from '../../da
 import { ArchiveIcon, GripIcon, PlusIcon, TrashIcon } from '../icons'
 import { dataStore, mutateData } from '../store'
 import { Checklist, type DropPlacement } from './Checklist'
+import { ConfirmDialog } from './ConfirmDialog'
 
 interface ProjectCardProps {
   project: Project
@@ -53,13 +54,10 @@ function ProjectCard(props: ProjectCardProps): React.JSX.Element {
   }
 
   const deleteProject = () => {
-    if (!confirmDelete) {
-      setConfirmDelete(true)
-      return
-    }
     mutateData((d) => {
       d.projects = d.projects.filter((p) => p.id !== project.id)
     })
+    setConfirmDelete(false)
   }
 
   const archiveProject = () => {
@@ -128,14 +126,22 @@ function ProjectCard(props: ProjectCardProps): React.JSX.Element {
             type="button"
             className="tp-check-btn"
             data-danger
-            title={confirmDelete ? '再点一次确认删除' : '删除项目'}
-            onClick={deleteProject}
+            title="删除项目"
+            onClick={() => setConfirmDelete(true)}
           >
             <TrashIcon />
           </button>
         </span>
       </div>
       <Checklist list={project.tasks} mutate={mutate} placeholder={`添加「${project.name}」的任务…`} />
+      {confirmDelete ? (
+        <ConfirmDialog
+          title="删除项目"
+          message={`将删除项目「${project.name}」及其全部 ${stats.total} 个任务。`}
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={deleteProject}
+        />
+      ) : null}
     </div>
   )
 }

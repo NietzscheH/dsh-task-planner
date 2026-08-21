@@ -376,6 +376,68 @@ async function main() {
   if (!restored.popGone) fail('恢复后浮窗列表未清空')
   console.log('OK 归档浮窗恢复项目生效')
 
+  // 7.9 删除确认弹窗：有子任务的任务与项目
+  // 无子任务的任务直接删（不弹窗）
+  await evaluate(`(() => {
+    const board = document.querySelector('[data-board="daily"]')
+    const item = [...board.querySelectorAll('.tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '键盘任务2')
+    item.querySelector('.tp-check-btn[title*="删除"]').click()
+    return true
+  })()`)
+  await sleep(500)
+  const noDialog = await evaluate(`!document.querySelector('.tp-confirm-box') && ![...document.querySelectorAll('[data-board="daily"] .tp-check-text-input')].some(t => t.value === '键盘任务2')`)
+  if (!noDialog) fail('无子任务任务删除不应弹窗，或未删除')
+  console.log('OK 无子任务的任务直接删除（不弹窗）')
+
+  // 有子任务的任务：弹窗 → 取消保留 → 确认删除
+  await evaluate(`(() => {
+    const board = document.querySelector('[data-board="daily"]')
+    const item = [...board.querySelectorAll('.tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '粘贴A')
+    item.querySelector('.tp-check-btn[title*="删除"]').click()
+    return true
+  })()`)
+  await sleep(400)
+  const dialogShown = await evaluate(`(() => {
+    const box = document.querySelector('.tp-confirm-box')
+    return box ? box.querySelector('.tp-confirm-message').textContent : null
+  })()`)
+  if (!dialogShown || !dialogShown.includes('粘贴A') || !dialogShown.includes('1 个子任务')) fail(`删除确认弹窗内容不对: ${dialogShown}`)
+  await evaluate(`(() => { const btns = [...document.querySelectorAll('.tp-confirm-actions .tp-btn')]; btns.find(b => b.textContent === '取消').click(); return true })()`)
+  await sleep(400)
+  const keptAfterCancel = await evaluate(`[...document.querySelectorAll('[data-board="daily"] .tp-check-text-input')].some(t => t.value === '粘贴A')`)
+  if (!keptAfterCancel) fail('取消后任务被删除')
+  console.log('OK 有子任务任务删除弹窗 → 取消保留')
+  await evaluate(`(() => {
+    const board = document.querySelector('[data-board="daily"]')
+    const item = [...board.querySelectorAll('.tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '粘贴A')
+    item.querySelector('.tp-check-btn[title*="删除"]').click()
+    return true
+  })()`)
+  await sleep(400)
+  await evaluate(`(() => { const btns = [...document.querySelectorAll('.tp-confirm-actions .tp-btn')]; btns.find(b => b.textContent === '删除').click(); return true })()`)
+  await sleep(500)
+  const goneAfterConfirm = await evaluate(`![...document.querySelectorAll('[data-board="daily"] .tp-check-text-input')].some(t => t.value === '粘贴A' || t.value === '粘贴B')`)
+  if (!goneAfterConfirm) fail('确认后任务及子任务未删除')
+  console.log('OK 确认后任务与子任务一并删除')
+
+  // 项目删除：弹窗确认
+  await evaluate(`(() => {
+    const card = [...document.querySelectorAll('.tp-proj-card[data-project-id]')].find(c => c.querySelector('.tp-proj-title')?.textContent === '归档测试项目')
+    card.querySelector('.tp-check-btn[title="删除项目"]').click()
+    return true
+  })()`)
+  await sleep(400)
+  const projDialog = await evaluate(`(() => {
+    const box = document.querySelector('.tp-confirm-box')
+    return box ? box.querySelector('.tp-confirm-message').textContent : null
+  })()`)
+  if (!projDialog || !projDialog.includes('归档测试项目')) fail(`项目删除弹窗内容不对: ${projDialog}`)
+  await evaluate(`(() => { const btns = [...document.querySelectorAll('.tp-confirm-actions .tp-btn')]; btns.find(b => b.textContent === '删除').click(); return true })()`)
+  await sleep(500)
+  const projApiAfterDelete = await (await fetch(`${BASE}/api/taskplanner/state`)).json()
+  if (projApiAfterDelete.projects.some((p) => p.name === '归档测试项目')) fail('项目确认删除未生效')
+  console.log('OK 项目删除弹窗确认生效')
+
   // 8. 导出 Markdown 文件
   await evaluate(`document.querySelector('.tp-icon-btn[title="导出 Markdown"]').click(); true`)
   await sleep(800)
