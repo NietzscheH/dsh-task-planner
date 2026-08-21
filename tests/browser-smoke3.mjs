@@ -106,6 +106,21 @@ async function main() {
   if (!layout.sidebarHit) fail('侧边栏被面板覆盖（elementFromPoint 命中面板）')
   console.log(`OK 布局：浮层左缘=${layout.overlayLeft}，侧边栏宽=${layout.sidebarWidth}，侧边栏未被遮挡`)
 
+  // 缩略图：占满页脚容器整行、不溢出（防回归：曾收缩到 120px 且窄轨溢出）
+  const thumb = await ct.evaluate(`(() => {
+    const cal = document.querySelector('.tp-mini-cal')
+    const sidebarCol = document.querySelector('[data-shell-overlay]').parentElement.firstElementChild
+    return {
+      calW: Math.round(cal.getBoundingClientRect().width),
+      scrollW: cal.scrollWidth,
+      clientW: cal.clientWidth,
+      sidebarW: Math.round(sidebarCol.getBoundingClientRect().width),
+    }
+  })()`)
+  if (thumb.scrollW > thumb.clientW) fail(`缩略图溢出容器: scroll=${thumb.scrollW} client=${thumb.clientW}`)
+  if (thumb.calW < thumb.sidebarW - 2) fail(`缩略图未占满宽度: cal=${thumb.calW} sidebar=${thumb.sidebarW}`)
+  console.log(`OK 缩略图占满容器（宽 ${thumb.calW}px = 侧边栏 ${thumb.sidebarW}px）无溢出`)
+
   // 侧边栏按钮仍可点（此时面板开着，再点 toggle 应关闭）
   await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`)
   await sleep(400)
