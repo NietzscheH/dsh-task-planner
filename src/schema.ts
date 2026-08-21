@@ -34,6 +34,8 @@ const projectSchema = z.object({
   id: z.string(),
   name: z.string(),
   tasks: z.array(taskSchema),
+  // default：早期版本没有归档字段的存量项目自动补 false。
+  archived: z.boolean().default(false),
 })
 
 export const taskPlannerDataSchema = z.object({

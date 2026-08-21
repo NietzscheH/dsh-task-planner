@@ -235,13 +235,20 @@ async function main() {
   if (!pasted.hasA || !pasted.bIsChild || !pasted.cDone) fail(`粘贴导入结果不对: ${JSON.stringify(pasted)}`)
   console.log('OK 粘贴 markdown 清单导入（含层级与勾选态）')
 
-  // 7.5 悬浮操作只剩删除按钮
-  const actionsCount = await evaluate(`(() => {
+  // 7.5 悬浮操作只剩删除按钮，且拖拽手柄在右侧（删除键左边）
+  const actionsCheck = await evaluate(`(() => {
     const item = [...document.querySelectorAll('[data-board="daily"] .tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '键盘任务1')
-    return item.querySelectorAll('.tp-check-actions .tp-check-btn').length
+    const actions = item.querySelector('.tp-check-actions')
+    const children = [...actions.children]
+    return {
+      btnCount: item.querySelectorAll('.tp-check-actions .tp-check-btn').length,
+      handleInActions: children.some((c) => c.classList.contains('tp-drag-handle')),
+      handleBeforeDelete: children.findIndex((c) => c.classList.contains('tp-drag-handle')) < children.findIndex((c) => c.classList.contains('tp-check-btn')),
+    }
   })()`)
-  if (actionsCount !== 1) fail(`悬浮操作应为 1 个（删除），实际 ${actionsCount}`)
-  console.log('OK 悬浮操作仅保留删除按钮')
+  if (actionsCheck.btnCount !== 1) fail(`悬浮按钮应为 1 个（删除），实际 ${actionsCheck.btnCount}`)
+  if (!actionsCheck.handleInActions || !actionsCheck.handleBeforeDelete) fail(`手柄位置不对: ${JSON.stringify(actionsCheck)}`)
+  console.log('OK 悬浮操作仅保留删除按钮，拖拽手柄位于其左侧')
 
   // 7.6 拖拽排序：把「键盘任务1」拖到「键盘任务3」之后
   // 合成拖拽分三步派发（真实拖拽是分帧事件，React 需要在事件之间重渲染）
@@ -327,6 +334,47 @@ async function main() {
   const ib = projNames.indexOf('拖拽项目B')
   if (ia < 0 || ib < 0 || ib >= ia) fail(`项目拖拽排序未生效: ${JSON.stringify(projNames)}`)
   console.log('OK 项目拖拽排序生效（拖拽项目B 移到 拖拽项目A 之前）')
+
+  // 7.8 项目归档与恢复
+  await evaluate(SET_INPUT('.tp-proj-new-input', '归档测试项目'))
+  await sleep(100)
+  await evaluate(`document.querySelector('.tp-proj-new .tp-btn[data-primary]').click(); true`)
+  await sleep(400)
+  const archiveTarget = await evaluate(`(() => {
+    const card = [...document.querySelectorAll('.tp-proj-card[data-project-id]')].find(c => c.querySelector('.tp-proj-title')?.textContent === '归档测试项目')
+    if (!card) return null
+    card.querySelector('.tp-check-btn[title*="归档"]').click()
+    return card.dataset.projectId
+  })()`)
+  if (!archiveTarget) fail('未找到归档测试项目卡')
+  await sleep(600)
+  const afterArchive = await evaluate(`(() => {
+    const inGrid = [...document.querySelectorAll('.tp-proj-card[data-project-id] .tp-proj-title')].some(t => t.textContent === '归档测试项目')
+    const archiveBtn = document.querySelector('.tp-archive-btn')
+    return { inGrid, btnText: archiveBtn?.textContent ?? null }
+  })()`)
+  if (afterArchive.inGrid) fail('归档后项目仍在主页显示')
+  if (!afterArchive.btnText.includes('(1)')) fail(`归档按钮计数不对: ${afterArchive.btnText}`)
+  console.log('OK 项目归档后从主页隐藏，按钮计数更新')
+  // 打开归档浮窗并恢复
+  await evaluate(`document.querySelector('.tp-archive-btn').click(); true`)
+  await sleep(300)
+  const popItem = await evaluate(`(() => {
+    const item = document.querySelector('.tp-archive-item')
+    const text = item?.querySelector('.tp-archive-item-name')?.textContent ?? null
+    if (item) item.click()
+    return text
+  })()`)
+  if (popItem !== '归档测试项目') fail(`归档浮窗内容不对: ${popItem}`)
+  await sleep(600)
+  const restored = await evaluate(`(() => {
+    const inGrid = [...document.querySelectorAll('.tp-proj-card[data-project-id] .tp-proj-title')].some(t => t.textContent === '归档测试项目')
+    const popGone = !document.querySelector('.tp-archive-item')
+    return { inGrid, popGone }
+  })()`)
+  if (!restored.inGrid) fail('恢复后项目未回到主页')
+  if (!restored.popGone) fail('恢复后浮窗列表未清空')
+  console.log('OK 归档浮窗恢复项目生效')
 
   // 8. 导出 Markdown 文件
   await evaluate(`document.querySelector('.tp-icon-btn[title="导出 Markdown"]').click(); true`)

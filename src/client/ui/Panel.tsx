@@ -58,7 +58,7 @@ function exportMarkdown(): void {
     lines.push(`## 周任务（周一起） ${week}`, '', ...serializeTasksMarkdown(list), '')
   }
   for (const project of data.projects) {
-    lines.push(`## 项目：${project.name}`, '', ...serializeTasksMarkdown(project.tasks), '')
+    lines.push(`## 项目：${project.name}${project.archived ? '（已归档）' : ''}`, '', ...serializeTasksMarkdown(project.tasks), '')
   }
   const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' })
   const url = URL.createObjectURL(blob)

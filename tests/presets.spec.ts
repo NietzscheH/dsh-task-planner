@@ -32,3 +32,25 @@ describe('常用标签兼容性', () => {
     expect(normalizeData('x')).toBeNull()
   })
 })
+
+describe('项目归档字段兼容性', () => {
+  it('schema 对缺 archived 的旧项目补默认 false', () => {
+    const legacy = {
+      version: 1,
+      tags: [],
+      daily: {},
+      weekly: {},
+      monthly: {},
+      projects: [{ id: 'p1', name: '旧项目', tasks: [] }],
+      tagPresets: [],
+    }
+    const parsed = taskPlannerDataSchema.parse(legacy)
+    expect(parsed.projects[0].archived).toBe(false)
+  })
+
+  it('normalizeData 为导入的旧备份补齐 archived', () => {
+    const legacy = { version: 1, tags: [], daily: {}, weekly: {}, monthly: {}, projects: [{ id: 'p1', name: '旧项目', tasks: [] }], tagPresets: [] }
+    const normalized = normalizeData(legacy)
+    expect(normalized?.projects[0].archived).toBe(false)
+  })
+})

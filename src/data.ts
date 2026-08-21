@@ -34,6 +34,8 @@ export interface Project {
   id: string
   name: string
   tasks: Task[]
+  /** 已归档：不在主页面显示，可从归档浮窗恢复。 */
+  archived: boolean
 }
 
 /** 插件全部持久化数据。 */
@@ -61,6 +63,9 @@ export function normalizeData(value: unknown): TaskPlannerData | null {
   const v = value as TaskPlannerData
   if (!Array.isArray(v.tagPresets)) v.tagPresets = []
   if (typeof v.weekly !== 'object' || v.weekly === null || Array.isArray(v.weekly)) v.weekly = {}
+  for (const project of v.projects) {
+    if (typeof project.archived !== 'boolean') project.archived = false
+  }
   return v
 }
 

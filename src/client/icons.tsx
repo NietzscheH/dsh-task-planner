@@ -39,6 +39,15 @@ export function CheckIcon(props: SVGProps<SVGSVGElement>) {
   return base(props, <path d="M3.5 8.5l3 3 6-6.5" />)
 }
 
+export function ArchiveIcon(props: SVGProps<SVGSVGElement>) {
+  return base(props, (
+    <>
+      <path d="M2.5 4.5h11l-1.1 8a1.25 1.25 0 0 1-1.24 1.1H4.84a1.25 1.25 0 0 1-1.24-1.1l-1.1-8z" />
+      <path d="M1.75 4.5h12.5M6 4.5V2.75h4V4.5M8 8v3.5" />
+    </>
+  ))
+}
+
 export function GripIcon(props: SVGProps<SVGSVGElement>) {
   return base(props, (
     <>

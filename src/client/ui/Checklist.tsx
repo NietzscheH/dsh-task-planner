@@ -107,19 +107,6 @@ function TaskRow(props: TaskRowProps): React.JSX.Element {
       onDrop={(e) => props.onDropRow(e, task.id)}
     >
       <div className="tp-check-row">
-        <span
-          className="tp-drag-handle"
-          draggable
-          title="拖拽排序"
-          onDragStart={(e) => {
-            e.dataTransfer.setData('text/plain', task.id)
-            e.dataTransfer.effectAllowed = 'move'
-            props.onDragStartTask(task.id)
-          }}
-          onDragEnd={() => props.onDragEndTask()}
-        >
-          <GripIcon />
-        </span>
         <button
           type="button"
           className="tp-check-box"
@@ -144,6 +131,19 @@ function TaskRow(props: TaskRowProps): React.JSX.Element {
           }}
         />
         <span className="tp-check-actions">
+          <span
+            className="tp-drag-handle"
+            draggable
+            title="拖拽排序"
+            onDragStart={(e) => {
+              e.dataTransfer.setData('text/plain', task.id)
+              e.dataTransfer.effectAllowed = 'move'
+              props.onDragStartTask(task.id)
+            }}
+            onDragEnd={() => props.onDragEndTask()}
+          >
+            <GripIcon />
+          </span>
           <button
             type="button"
             className="tp-check-btn"

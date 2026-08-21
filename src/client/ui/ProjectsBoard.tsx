@@ -1,11 +1,12 @@
 /**
  * 项目板块：每个项目一张独立卡片，卡片宽度与日/周任务板块一致
  * （由父级通过 --tp-narrow 提供），自动换行排布；末尾是新建项目卡。
- * 卡片头部手柄支持拖拽排序（落点上半=插前、下半=插后）。
+ * 卡片头部手柄支持拖拽排序（落点上半=插前、下半=插后）；
+ * 项目可归档（不在主页显示），标题栏「已归档」按钮弹出浮窗一键恢复。
  */
 import { useState, type DragEvent, type KeyboardEvent } from 'react'
 import { moveProject, newId, taskStats, type Project, type Task } from '../../data'
-import { GripIcon, PlusIcon, TrashIcon } from '../icons'
+import { ArchiveIcon, GripIcon, PlusIcon, TrashIcon } from '../icons'
 import { dataStore, mutateData } from '../store'
 import { Checklist, type DropPlacement } from './Checklist'
 
@@ -61,6 +62,13 @@ function ProjectCard(props: ProjectCardProps): React.JSX.Element {
     })
   }
 
+  const archiveProject = () => {
+    mutateData((d) => {
+      const p = d.projects.find((x) => x.id === project.id)
+      if (p) p.archived = true
+    })
+  }
+
   const stats = taskStats(project.tasks)
 
   return (
@@ -72,19 +80,6 @@ function ProjectCard(props: ProjectCardProps): React.JSX.Element {
       onDrop={(e) => props.onDropCard(e, project.id)}
     >
       <div className="tp-proj-head">
-        <span
-          className="tp-drag-handle"
-          draggable
-          title="拖拽排序"
-          onDragStart={(e) => {
-            e.dataTransfer.setData('text/plain', project.id)
-            e.dataTransfer.effectAllowed = 'move'
-            props.onDragStartProject(project.id)
-          }}
-          onDragEnd={() => props.onDragEndProject()}
-        >
-          <GripIcon />
-        </span>
         {renaming ? (
           <input
             className="tp-check-edit"
@@ -107,15 +102,38 @@ function ProjectCard(props: ProjectCardProps): React.JSX.Element {
           </span>
         )}
         <span className="tp-proj-count">{stats.done}/{stats.total}</span>
-        <button
-          type="button"
-          className="tp-check-btn"
-          data-danger
-          title={confirmDelete ? '再点一次确认删除' : '删除项目'}
-          onClick={deleteProject}
-        >
-          <TrashIcon />
-        </button>
+        <span className="tp-proj-actions">
+          <span
+            className="tp-drag-handle"
+            draggable
+            title="拖拽排序"
+            onDragStart={(e) => {
+              e.dataTransfer.setData('text/plain', project.id)
+              e.dataTransfer.effectAllowed = 'move'
+              props.onDragStartProject(project.id)
+            }}
+            onDragEnd={() => props.onDragEndProject()}
+          >
+            <GripIcon />
+          </span>
+          <button
+            type="button"
+            className="tp-check-btn"
+            title="归档（不在主页显示，可从「已归档」浮窗恢复）"
+            onClick={archiveProject}
+          >
+            <ArchiveIcon />
+          </button>
+          <button
+            type="button"
+            className="tp-check-btn"
+            data-danger
+            title={confirmDelete ? '再点一次确认删除' : '删除项目'}
+            onClick={deleteProject}
+          >
+            <TrashIcon />
+          </button>
+        </span>
       </div>
       <Checklist list={project.tasks} mutate={mutate} placeholder={`添加「${project.name}」的任务…`} />
     </div>
@@ -127,12 +145,16 @@ export function ProjectsBoard(): React.JSX.Element {
   const [newName, setNewName] = useState('')
   const [dragId, setDragId] = useState<string | null>(null)
   const [drop, setDrop] = useState<{ id: string; placement: DropPlacement } | null>(null)
+  const [archiveOpen, setArchiveOpen] = useState(false)
+
+  const activeProjects = data.projects.filter((p) => !p.archived)
+  const archivedProjects = data.projects.filter((p) => p.archived)
 
   const addProject = () => {
     const name = newName.trim()
     if (name === '') return
     mutateData((d) => {
-      d.projects.push({ id: newId(), name, tasks: [] })
+      d.projects.push({ id: newId(), name, tasks: [], archived: false })
     })
     setNewName('')
   }
@@ -158,11 +180,59 @@ export function ProjectsBoard(): React.JSX.Element {
     setDrop(null)
   }
 
+  const restoreProject = (id: string) => {
+    mutateData((d) => {
+      const p = d.projects.find((x) => x.id === id)
+      if (p) p.archived = false
+    })
+  }
+
   return (
     <div>
-      <div className="tp-section-title">项目</div>
+      <div className="tp-section-row">
+        <div className="tp-section-title">项目</div>
+        <div className="tp-archive-wrap">
+          <button
+            type="button"
+            className="tp-btn tp-archive-btn"
+            data-open={archiveOpen || undefined}
+            title="查看已归档项目"
+            onClick={() => setArchiveOpen((open) => !open)}
+          >
+            <ArchiveIcon /> 已归档{archivedProjects.length > 0 ? ` (${archivedProjects.length})` : ''}
+          </button>
+          {archiveOpen ? (
+            <>
+              <div
+                className="tp-archive-backdrop"
+                onClick={() => setArchiveOpen(false)}
+              />
+              <div className="tp-archive-pop">
+                <div className="tp-archive-pop-title">已归档项目（点击标题恢复）</div>
+                {archivedProjects.length === 0 ? (
+                  <div className="tp-archive-pop-empty">暂无归档项目</div>
+                ) : (
+                  archivedProjects.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className="tp-archive-item"
+                      data-archived-id={p.id}
+                      title={`恢复「${p.name}」`}
+                      onClick={() => restoreProject(p.id)}
+                    >
+                      <span className="tp-archive-item-name">{p.name}</span>
+                      <span className="tp-proj-count">{taskStats(p.tasks).total} 任务</span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </>
+          ) : null}
+        </div>
+      </div>
       <div className="tp-proj-grid">
-        {data.projects.map((project) => (
+        {activeProjects.map((project) => (
           <ProjectCard
             key={project.id}
             project={project}
@@ -197,6 +267,9 @@ export function ProjectsBoard(): React.JSX.Element {
           </div>
         </div>
       </div>
+      {activeProjects.length === 0 ? (
+        <div className="tp-check-empty">还没有项目，从上方新建一个吧</div>
+      ) : null}
     </div>
   )
 }

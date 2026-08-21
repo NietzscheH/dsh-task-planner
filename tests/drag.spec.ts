@@ -48,9 +48,9 @@ describe('拖拽排序', () => {
 
   it('moveProject：前后移动', () => {
     const projects: Project[] = [
-      { id: 'p1', name: '一', tasks: [] },
-      { id: 'p2', name: '二', tasks: [] },
-      { id: 'p3', name: '三', tasks: [] },
+      { id: 'p1', name: '一', tasks: [], archived: false },
+      { id: 'p2', name: '二', tasks: [], archived: false },
+      { id: 'p3', name: '三', tasks: [], archived: false },
     ]
     expect(moveProject(projects, 'p1', 'p3', 'after')).toBe(true)
     expect(projects.map((p) => p.name)).toEqual(['二', '三', '一'])
