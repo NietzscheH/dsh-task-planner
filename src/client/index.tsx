@@ -15,10 +15,12 @@ import type { SlotRegistry } from '@deepseek-ai/dsh-client-runtime/client'
 // 空类型导入：把 sidebar / layout 包的 SlotMap 声明合并进作用域，
 // 使 'sidebar.footer.action' 与 'shell.overlay' 成为合法槽位键。
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
-import { dataStore, loadData } from './store'
+import { dataStore, loadData, runAutoRoll } from './store'
 import { installStyles } from './styles'
 import { TaskPlannerPanel } from './ui/Panel'
+import { PlannerSettingsSection } from './ui/PlannerSettings'
 import { SidebarCalendar } from './ui/SidebarCalendar'
 
 export const name = 'dsh-task-planner'
@@ -66,6 +68,27 @@ export function apply(ctx: Context): void {
       TaskPlannerPanel,
     ),
   )
+
+  // 设置页：注册「日程与任务」段
+  slots.inject('settings.section', () =>
+    slots.register(
+      {
+        name: 'settings.section',
+        id: 'task-planner',
+        order: 10,
+        label: '日程与任务',
+      },
+      PlannerSettingsSection,
+    ),
+  )
+
+  // 跨零点自动顺延：每分钟检查一次日期变化（页面长时间开着不刷新也能触发）
+  ctx.effect(() => {
+    const timer = setInterval(() => {
+      runAutoRoll()
+    }, 60_000)
+    return () => clearInterval(timer)
+  }, 'dsh-task-planner: auto-roll ticker')
 
   void loadData()
 }

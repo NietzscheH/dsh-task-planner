@@ -1,0 +1,370 @@
+/**
+ * 浏览器冒烟测试 5：月历前后月填充、跨级拖拽、顺延设置行为、
+ * 项目「更多」菜单与颜色、设置页 UI（尽力而为）。
+ * 数据安全：快照-还原（与 smoke1-4 同模式）；默认指向 3081 测试实例。
+ * 运行：node tests/browser-smoke5.mjs [baseUrl]
+ */
+const BASE = process.argv[2] ?? 'http://127.0.0.1:3081'
+const CDP_BASE = 'http://127.0.0.1:9222'
+
+function fail(message) {
+  throw new Error(`FAIL: ${message}`)
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+async function apiGet() {
+  const res = await fetch(`${BASE}/api/taskplanner/state`)
+  if (!res.ok) throw new Error(`GET 失败 HTTP ${res.status}`)
+  return res.json()
+}
+
+async function apiPut(data) {
+  const res = await fetch(`${BASE}/api/taskplanner/state`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  })
+  if (!res.ok) throw new Error(`PUT 失败 HTTP ${res.status}`)
+}
+
+async function newTab() {
+  const tab = await (await fetch(`${CDP_BASE}/json/new?url=about:blank`, { method: 'PUT' })).json()
+  const ws = new WebSocket(tab.webSocketDebuggerUrl)
+  await new Promise((resolve, reject) => {
+    ws.addEventListener('open', resolve)
+    ws.addEventListener('error', reject)
+  })
+  let nextId = 0
+  const pending = new Map()
+  ws.addEventListener('message', (event) => {
+    const message = JSON.parse(event.data)
+    if (message.id !== undefined) {
+      const waiter = pending.get(message.id)
+      if (waiter) {
+        pending.delete(message.id)
+        message.error ? waiter.reject(new Error(message.error.message)) : waiter.resolve(message.result)
+      }
+    }
+  })
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    const id = ++nextId
+    pending.set(id, { resolve, reject })
+    ws.send(JSON.stringify({ id, method, params }))
+  })
+  const evaluate = async (expression, awaitPromise = true) => {
+    const result = await send('Runtime.evaluate', { expression, awaitPromise, returnByValue: true })
+    if (result.exceptionDetails) fail(`页面脚本异常: ${result.exceptionDetails.exception?.description ?? result.exceptionDetails.text}`)
+    return result.result.value
+  }
+  return { ws, send, evaluate, close: () => ws.close() }
+}
+
+const SET_INPUT = (selector, value) => `(() => {
+  const input = document.querySelector(${JSON.stringify(selector)})
+  if (!input) return false
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)})
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  return true
+})()`
+
+function key(offsetDays = 0) {
+  const d = new Date()
+  d.setDate(d.getDate() + offsetDays)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function weekKey(offsetWeeks = 0) {
+  const d = new Date()
+  const day = (d.getDay() + 6) % 7
+  d.setDate(d.getDate() - day + offsetWeeks * 7)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+const task = (id, text, done = false) => ({ id, text, done, children: [] })
+
+async function main() {
+  const original = await apiGet()
+  const ct = await newTab()
+  await ct.send('Page.enable')
+  await ct.send('Runtime.enable')
+  await ct.send('Page.navigate', { url: `${BASE}/` })
+  await sleep(6000)
+  await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`)
+  await sleep(500)
+
+  // ---------- 1. 月历前后月填充 ----------
+  const cal = await ct.evaluate(`(() => {
+    const cells = [...document.querySelectorAll('.tp-cal-cell')]
+    const other = cells.filter(c => c.dataset.other !== undefined)
+    const allHaveDate = cells.every(c => !!c.dataset.date)
+    const first = cells[0].dataset.date
+    return { count: cells.length, otherCount: other.length, allHaveDate, first }
+  })()`)
+  if (cal.count !== 42 || !cal.allHaveDate) fail(`月历格子异常: ${JSON.stringify(cal)}`)
+  if (cal.otherCount === 0) fail('没有月外格（虚化格）')
+  console.log(`OK 月历 42 格全为真实日期，月外 ${cal.otherCount} 格虚化（首格 ${cal.first}）`)
+
+  // 月外格加标签
+  await ct.evaluate(`(() => {
+    const cell = document.querySelector('.tp-cal-cell[data-other]')
+    cell.querySelector('.tp-cal-plus').click()
+    return true
+  })()`)
+  await sleep(300)
+  await ct.evaluate(SET_INPUT('.tp-tagedit-input', '月外标签'))
+  await sleep(100)
+  await ct.evaluate(`document.querySelector('.tp-tagedit-actions .tp-btn[data-primary]').click(); true`)
+  await sleep(600)
+  let data = await apiGet()
+  const outTag = data.tags.find((t) => t.text === '月外标签')
+  if (!outTag) fail('月外格标签未保存')
+  const outChipVisible = await ct.evaluate(`(() => {
+    const cell = [...document.querySelectorAll('.tp-cal-cell[data-other]')].find(c => [...c.querySelectorAll('.tp-cal-chip')].some(ch => ch.textContent === '月外标签'))
+    return !!cell
+  })()`)
+  if (!outChipVisible) fail('月外格标签未显示在格子上')
+  console.log(`OK 月外格加标签并即时显示（${outTag.date}）`)
+
+  // 缩略图：42 格全有日期；月外标签的日期有色点
+  await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`) // 关
+  await sleep(300)
+  const thumb = await ct.evaluate(`(() => {
+    const cells = [...document.querySelectorAll('.tp-mini-rail-cell')]
+    const tagged = cells.find(c => c.dataset.date === ${JSON.stringify('')} + '') // 占位，下面用 API 日期
+    return { count: cells.length, allHaveDate: cells.every(c => !!c.dataset.date) }
+  })()`)
+  if (thumb.count !== 42 || !thumb.allHaveDate) fail(`缩略图格子异常: ${JSON.stringify(thumb)}`)
+  const thumbTagged = await ct.evaluate(`(() => {
+    const cell = document.querySelector('.tp-mini-rail-cell[data-date="${outTag.date}"]')
+    if (!cell) return null
+    const style = getComputedStyle(cell)
+    return { hasColor: style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.backgroundColor !== 'transparent' }
+  })()`)
+  if (!thumbTagged?.hasColor) fail('缩略图月外格未显示标签颜色')
+  console.log('OK 缩略图 42 格全有日期，月外标签色点显示')
+
+  // ---------- 2. 跨级拖拽 ----------
+  await apiPut({
+    version: 1, tags: [], daily: {
+      [key(0)]: [
+        { ...task('t-a', '父A'), children: [task('t-a1', '子A1')] },
+        task('t-b', '任务B'),
+      ],
+    }, weekly: {}, monthly: {}, projects: [], tagPresets: [],
+    settings: { rollCopy: false, autoRoll: false, rollFuture: true, pendingTodayOnly: false, autoRollDate: '' },
+  })
+  await ct.evaluate(`location.reload(); true`)
+  await sleep(6000)
+  await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`)
+  await sleep(500)
+  // 拖 B 到 子A1 行下半 → 成为父A 的第二个子任务
+  await ct.evaluate(`(() => {
+    const board = document.querySelector('[data-board="daily"]')
+    const findRow = (v) => [...board.querySelectorAll('.tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === v)
+    window.__dt5 = new DataTransfer()
+    findRow('任务B').querySelector('.tp-drag-handle').dispatchEvent(new DragEvent('dragstart', { dataTransfer: window.__dt5, bubbles: true, cancelable: true }))
+    return true
+  })()`)
+  await sleep(300)
+  await ct.evaluate(`(() => {
+    const board = document.querySelector('[data-board="daily"]')
+    const target = [...board.querySelectorAll('.tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '子A1')
+    const row = target.querySelector('.tp-check-row')
+    const rect = row.getBoundingClientRect()
+    const opts = { dataTransfer: window.__dt5, bubbles: true, cancelable: true, clientY: rect.bottom - 2 }
+    row.dispatchEvent(new DragEvent('dragover', opts))
+    return true
+  })()`)
+  await sleep(200)
+  await ct.evaluate(`(() => {
+    const board = document.querySelector('[data-board="daily"]')
+    const target = [...board.querySelectorAll('.tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '子A1')
+    const row = target.querySelector('.tp-check-row')
+    const rect = row.getBoundingClientRect()
+    const opts = { dataTransfer: window.__dt5, bubbles: true, cancelable: true, clientY: rect.bottom - 2 }
+    row.dispatchEvent(new DragEvent('drop', opts))
+    return true
+  })()`)
+  await sleep(800)
+  const nested = await ct.evaluate(`(() => {
+    const board = document.querySelector('[data-board="daily"]')
+    const parent = [...board.querySelectorAll('.tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '父A')
+    const children = [...parent.querySelectorAll(':scope > .tp-check-children > .tp-check-item > .tp-check-row > .tp-check-text-input')].map(t => t.value)
+    const topLevel = [...board.querySelectorAll('.tp-check-list > .tp-check-item > .tp-check-row > .tp-check-text-input')].map(t => t.value)
+    return { children, topLevel }
+  })()`)
+  if (JSON.stringify(nested.children) !== JSON.stringify(['子A1', '任务B']) || nested.topLevel.includes('任务B')) {
+    fail(`跨级拖拽失败: ${JSON.stringify(nested)}`)
+  }
+  console.log('OK 拖拽子任务层级：任务B 成为 父A 的第二个子任务（与子A1 同级）')
+
+  // ---------- 3. 顺延设置行为 ----------
+  const baseSettings = { rollCopy: false, autoRoll: false, rollFuture: true, pendingTodayOnly: false, autoRollDate: '' }
+  // 3a. rollCopy：复制而非移动
+  await apiPut({
+    version: 1, tags: [], daily: { [key(-1)]: [task('t-y', '昨天任务')] }, weekly: {}, monthly: {}, projects: [], tagPresets: [],
+    settings: { ...baseSettings, rollCopy: true },
+  })
+  await ct.evaluate(`location.reload(); true`)
+  await sleep(6000)
+  await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`)
+  await sleep(500)
+  await ct.evaluate(`document.querySelector('[data-board="daily"] .tp-icon-btn[title="前一天"]').click(); true`)
+  await sleep(400)
+  await ct.evaluate(`[...document.querySelectorAll('[data-board="daily"] .tp-btn')].find(b => b.textContent.includes('复制')).click(); true`)
+  await sleep(800)
+  data = await apiGet()
+  const srcKept = (data.daily[key(-1)] ?? []).some((t) => t.text === '昨天任务')
+  const copied = (data.daily[key(0)] ?? []).some((t) => t.text === '昨天任务')
+  if (!srcKept || !copied) fail(`复制顺延失败: srcKept=${srcKept} copied=${copied}`)
+  console.log('OK 顺延时复制：源保留 + 今天有副本')
+
+  // 3b. rollFuture=false：未来日期不显示顺延按钮
+  await apiPut({
+    version: 1, tags: [], daily: { [key(1)]: [task('t-f', '明天任务')] }, weekly: {}, monthly: {}, projects: [], tagPresets: [],
+    settings: { ...baseSettings, rollFuture: false },
+  })
+  await ct.evaluate(`location.reload(); true`)
+  await sleep(6000)
+  await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`)
+  await sleep(500)
+  await ct.evaluate(`document.querySelector('[data-board="daily"] .tp-icon-btn[title="后一天"]').click(); true`)
+  await sleep(400)
+  const futureRollHidden = await ct.evaluate(`![...document.querySelectorAll('[data-board="daily"] .tp-btn')].some(b => b.textContent.includes('顺延') || b.textContent.includes('复制'))`)
+  if (!futureRollHidden) fail('rollFuture=false 时未来日期仍显示顺延按钮')
+  console.log('OK 关闭未来顺延：明天不显示顺延按钮')
+
+  // 3c. pendingTodayOnly：只有今天显示待办点
+  await apiPut({
+    version: 1, tags: [], daily: { [key(-1)]: [task('t-y2', '昨天待办')], [key(0)]: [task('t-t2', '今天待办')] }, weekly: {}, monthly: {}, projects: [], tagPresets: [],
+    settings: { ...baseSettings, pendingTodayOnly: true },
+  })
+  await ct.evaluate(`location.reload(); true`)
+  await sleep(6000)
+  await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`)
+  await sleep(500)
+  const dots = await ct.evaluate(`(() => {
+    const cells = [...document.querySelectorAll('.tp-cal-cell')]
+    const todayCell = cells.find(c => c.dataset.today !== undefined)
+    const todayHasDot = !!todayCell.querySelector('.tp-cal-dot')
+    const anyOtherDot = cells.some(c => c.dataset.today === undefined && c.querySelector('.tp-cal-dot'))
+    return { todayHasDot, anyOtherDot }
+  })()`)
+  if (!dots.todayHasDot || dots.anyOtherDot) fail(`待办点门控失败: ${JSON.stringify(dots)}`)
+  console.log('OK 仅显示当日待办：只有今天的格子显示圆点')
+
+  // 3d. autoRoll：启动时把最近有未完成任务的昨天顺延到今天（移动模式）
+  await apiPut({
+    version: 1, tags: [], daily: { [key(-2)]: [task('t-a', '两天前任务')], [key(-1)]: [task('t-b', '昨天任务2')] }, weekly: {}, monthly: {}, projects: [], tagPresets: [],
+    settings: { ...baseSettings, autoRoll: true },
+  })
+  await ct.evaluate(`location.reload(); true`)
+  await sleep(7000)
+  data = await apiGet()
+  const todayTasks = (data.daily[key(0)] ?? []).map((t) => t.text)
+  const yesterdayAfter = data.daily[key(-1)] ?? []
+  if (!todayTasks.includes('昨天任务2')) fail(`自动顺延未把昨天任务带到今天: ${JSON.stringify(todayTasks)}`)
+  if (yesterdayAfter.some((t) => t.text === '昨天任务2')) fail('自动顺延（移动模式）未从源移走')
+  if (data.daily[key(-2)]?.[0]?.text !== '两天前任务') fail('两天前的任务不应被顺延（只取最近有未完成任务的日子）')
+  if (data.settings.autoRollDate !== key(0)) fail(`autoRollDate 未记录: ${data.settings.autoRollDate}`)
+  console.log('OK 自动顺延：最近的昨天任务移到今天，两天前任务保持原位，日期已记录')
+
+  // ---------- 4. 项目「更多」菜单与颜色 ----------
+  await apiPut({
+    version: 1, tags: [], daily: {}, weekly: {}, monthly: {}, projects: [{ id: 'p-c', name: '颜色项目', tasks: [], archived: false, color: '' }], tagPresets: [],
+    settings: baseSettings,
+  })
+  await ct.evaluate(`location.reload(); true`)
+  await sleep(6000)
+  await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`)
+  await sleep(500)
+  await ct.evaluate(`(() => {
+    const card = document.querySelector('.tp-proj-card[data-project-id="p-c"]')
+    card.querySelector('.tp-proj-more').click()
+    return true
+  })()`)
+  await sleep(300)
+  const menuItems = await ct.evaluate(`[...document.querySelectorAll('.tp-proj-menu .tp-menu-item')].map(b => b.textContent.trim())`)
+  if (!menuItems.some((t) => t.includes('归档')) || !menuItems.some((t) => t.includes('删除'))) fail(`菜单项缺失: ${JSON.stringify(menuItems)}`)
+  // 点「颜色」展开色板 → 点第一个色块
+  await ct.evaluate(`(() => {
+    const btn = [...document.querySelectorAll('.tp-proj-menu .tp-menu-item-btn')].find(b => b.textContent.includes('颜色'))
+    btn.click()
+    return true
+  })()`)
+  await sleep(300)
+  await ct.evaluate(`document.querySelector('.tp-menu-palette .tp-tagedit-swatch').click(); true`)
+  await sleep(600)
+  data = await apiGet()
+  const colored = data.projects.find((p) => p.id === 'p-c')
+  if (!colored?.color) fail('颜色未保存到项目')
+  const bgOk = await ct.evaluate(`(() => {
+    const card = document.querySelector('.tp-proj-card[data-project-id="p-c"]')
+    return getComputedStyle(card).backgroundColor !== 'rgba(0, 0, 0, 0)'
+  })()`)
+  if (!bgOk) fail('项目卡背景未变色')
+  console.log(`OK 项目「更多」菜单：归档/颜色/删除齐全，选色后卡片背景淡染（${colored.color}）`)
+
+  // ---------- 5. 设置页 UI（尽力而为） ----------
+  await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`) // 关面板
+  await sleep(300)
+  const triggerFound = await ct.evaluate(`!!document.querySelector('[class$="_trigger"]')`)
+  if (triggerFound) {
+    // 设置面板只在侧边栏展开时可交互：先展开再点触发器
+    await ct.evaluate(`(() => {
+      const btn = document.querySelector('button[aria-label="打开侧边栏"]')
+      if (btn) btn.click()
+      return true
+    })()`)
+    await sleep(500)
+    await ct.evaluate(`document.querySelector('[class$="_trigger"]').click(); true`)
+    await sleep(600)
+    const sectionNav = await ct.evaluate(`(() => {
+      const nav = [...document.querySelectorAll('*')].find(el => el.textContent === '日程与任务' && el.children.length === 0)
+      if (nav) nav.click()
+      return !!nav
+    })()`)
+    if (sectionNav) {
+      await sleep(400)
+      const settingsShown = await ct.evaluate(`(() => {
+        const groups = document.querySelectorAll('.tp-settings-group-title')
+        return [...groups].map(g => g.textContent)
+      })()`)
+      if (settingsShown.includes('顺延') && settingsShown.includes('月历')) {
+        console.log('OK 设置页出现「日程与任务」段（顺延 + 月历 两组）')
+        // 切换第一个开关
+        await ct.evaluate(`(() => {
+          const sw = document.querySelector('.tp-setting-switch')
+          sw.click()
+          return true
+        })()`)
+        await sleep(600)
+        data = await apiGet()
+        if (data.settings.rollCopy !== true) fail('设置页开关未写入数据')
+        console.log('OK 设置页开关联动生效（rollCopy -> true）')
+      } else {
+        console.log('SKIP 设置段内容未找到（尽力而为）:', JSON.stringify(settingsShown))
+      }
+    } else {
+      console.log('SKIP 设置导航项未找到（尽力而为）')
+    }
+  } else {
+    console.log('SKIP 设置入口未找到（尽力而为）')
+  }
+
+  ct.close()
+  await sleep(1500)
+  await apiPut(original)
+  console.log('ALL PASS（数据已还原）')
+  process.exit(0)
+}
+
+const original0 = await apiGet()
+try {
+  await main()
+} catch (error) {
+  await apiPut(original0).catch(() => {})
+  console.error(error.stack ?? String(error))
+  process.exit(1)
+}

@@ -63,18 +63,23 @@ async function main() {
   if (panel.presets !== api.tagPresets.length) fail(`面板 presets ${panel.presets} 与 API ${api.tagPresets.length} 不一致`)
   console.log('OK 面板数据与 API 一致')
 
-  // 缩略图日期格点击跳转
+  // 缩略图日期格点击跳转（点击月外格后缩略图会跳到该日期所在月，故先记录目标）
   await ev(`document.querySelector('.tp-mini-cal').click(); true`) // 关
   await sleep(400)
-  await ev(`(() => { const c = document.querySelector('.tp-mini-rail-cell[data-date]'); if (c) c.click(); return true })()`)
+  const clickDate = await ev(`(() => {
+    const c = document.querySelector('.tp-mini-rail-cell[data-date]')
+    if (!c) return null
+    const date = c.dataset.date
+    c.click()
+    return date
+  })()`)
   await sleep(500)
   const jump = await ev(`({
     open: !!document.querySelector('.tp-overlay'),
     selected: document.querySelector('.tp-cal-cell[data-selected]')?.dataset.date ?? null,
-    firstCell: document.querySelector('.tp-mini-rail-cell[data-date]')?.dataset.date ?? null,
   })`)
-  if (!jump.open || jump.selected !== jump.firstCell) fail(`缩略图跳转异常: ${JSON.stringify(jump)}`)
-  console.log(`OK 缩略图点格跳转选中 ${jump.selected}`)
+  if (!jump.open || jump.selected !== clickDate) fail(`缩略图跳转异常: 点击 ${clickDate}，选中 ${jump.selected}`)
+  console.log(`OK 缩略图点格跳转选中 ${clickDate}`)
   await ev(`document.querySelector('.tp-mini-cal').click(); true`)
   await sleep(300)
 

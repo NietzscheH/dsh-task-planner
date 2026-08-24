@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from 'react'
 import { normalizeData, serializeTasksMarkdown, todayKey } from '../../data'
 import { sidebarWidth } from '../layout'
 import { CloseIcon, DocIcon, DownloadIcon, RefreshIcon, UploadIcon } from '../icons'
-import { dataStore, panelStore, retryLoad, saveNow, useDataState, usePanelState } from '../store'
+import { dataStore, panelStore, retryLoad, runAutoRoll, saveNow, useDataState, usePanelState } from '../store'
 import { CalendarBoard } from './CalendarBoard'
 import { ChecklistBoard } from './ChecklistBoard'
 import { ProjectsBoard } from './ProjectsBoard'
@@ -78,11 +78,17 @@ export function TaskPlannerPanel(): React.JSX.Element | null {
   const dataState = useDataState()
   const fileInput = useRef<HTMLInputElement | null>(null)
   const dailyRef = useRef<HTMLElement | null>(null)
-  const [left, setLeft] = useState(0)
+  // 懒初始化：首帧即真实侧边栏宽度，避免从 0 动画滑入导致的闪烁；
+  // 测量失败回退 264（侧边栏最小展开宽度），而不是 0（全屏盖住侧边栏）。
+  const [left, setLeft] = useState(() => {
+    const width = sidebarWidth()
+    return width > 0 ? width : 264
+  })
   const [narrowPx, setNarrowPx] = useState(280)
 
   useEffect(() => {
     if (!panel.open) return
+    runAutoRoll() // 打开面板时检查一次自动顺延（当天只执行一次）
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') panelStore.update((s) => { s.open = false })
     }
@@ -93,7 +99,10 @@ export function TaskPlannerPanel(): React.JSX.Element | null {
   // 跟随侧边栏宽度：面板左缘 = 侧边栏右缘（折叠/拖拽调整宽度实时生效）。
   useEffect(() => {
     if (!panel.open) return
-    const update = () => setLeft(sidebarWidth())
+    const update = () => {
+      const width = sidebarWidth()
+      if (width > 0) setLeft(width)
+    }
     update()
     const overlay = document.querySelector('[data-shell-overlay]')
     const sidebarCol = overlay?.parentElement?.firstElementChild

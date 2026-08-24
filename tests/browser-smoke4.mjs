@@ -263,8 +263,9 @@ async function main() {
   await sleep(300)
   await evaluate(`(() => {
     const board = document.querySelector('[data-board="daily"]')
-    const target = [...board.querySelectorAll('.tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '键盘任务3')
-    if (!target) return 'NO TARGET'
+    const item = [...board.querySelectorAll('.tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '键盘任务3')
+    if (!item) return 'NO TARGET'
+    const target = item.querySelector('.tp-check-row')
     const rect = target.getBoundingClientRect()
     const opts = { dataTransfer: window.__smokeDt, bubbles: true, cancelable: true, clientY: rect.bottom - 2 }
     target.dispatchEvent(new DragEvent('dragover', opts))
@@ -273,7 +274,7 @@ async function main() {
   await sleep(200)
   await evaluate(`(() => {
     const board = document.querySelector('[data-board="daily"]')
-    const target = [...board.querySelectorAll('.tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '键盘任务3')
+    const target = [...board.querySelectorAll('.tp-check-item')].find(r => r.querySelector('.tp-check-text-input')?.value === '键盘任务3').querySelector('.tp-check-row')
     const rect = target.getBoundingClientRect()
     const opts = { dataTransfer: window.__smokeDt, bubbles: true, cancelable: true, clientY: rect.bottom - 2 }
     target.dispatchEvent(new DragEvent('drop', opts))
@@ -343,10 +344,16 @@ async function main() {
   const archiveTarget = await evaluate(`(() => {
     const card = [...document.querySelectorAll('.tp-proj-card[data-project-id]')].find(c => c.querySelector('.tp-proj-title')?.textContent === '归档测试项目')
     if (!card) return null
-    card.querySelector('.tp-check-btn[title*="归档"]').click()
+    card.querySelector('.tp-proj-more').click()
     return card.dataset.projectId
   })()`)
   if (!archiveTarget) fail('未找到归档测试项目卡')
+  await sleep(300)
+  await evaluate(`(() => {
+    const item = [...document.querySelectorAll('.tp-proj-menu .tp-menu-item')].find(b => b.textContent.includes('归档'))
+    item.click()
+    return true
+  })()`)
   await sleep(600)
   const afterArchive = await evaluate(`(() => {
     const inGrid = [...document.querySelectorAll('.tp-proj-card[data-project-id] .tp-proj-title')].some(t => t.textContent === '归档测试项目')
@@ -420,10 +427,16 @@ async function main() {
   if (!goneAfterConfirm) fail('确认后任务及子任务未删除')
   console.log('OK 确认后任务与子任务一并删除')
 
-  // 项目删除：弹窗确认
+  // 项目删除：⋮ 菜单 → 删除 → 弹窗确认
   await evaluate(`(() => {
     const card = [...document.querySelectorAll('.tp-proj-card[data-project-id]')].find(c => c.querySelector('.tp-proj-title')?.textContent === '归档测试项目')
-    card.querySelector('.tp-check-btn[title="删除项目"]').click()
+    card.querySelector('.tp-proj-more').click()
+    return true
+  })()`)
+  await sleep(300)
+  await evaluate(`(() => {
+    const item = [...document.querySelectorAll('.tp-proj-menu .tp-menu-item')].find(b => b.textContent.includes('删除'))
+    item.click()
     return true
   })()`)
   await sleep(400)
@@ -453,22 +466,24 @@ async function main() {
   // 9. 缩略图日期格点击 = 打开面板并跳转（在面板打开状态下先关闭再测）
   await evaluate(`document.querySelector('.tp-mini-cal').click(); true`) // 关面板
   await sleep(300)
-  await evaluate(`(() => {
-    const cells = [...document.querySelectorAll('.tp-mini-rail-cell[data-date]')]
-    if (cells.length === 0) return false
-    cells[0].click()
-    return true
+  // 先记录点击目标日期，再点击（点击月外格后缩略图会跳到该日期所在月）
+  const clickDate = await evaluate(`(() => {
+    const cell = document.querySelector('.tp-mini-rail-cell[data-date]')
+    if (!cell) return null
+    const date = cell.dataset.date
+    cell.click()
+    return date
   })()`)
   await sleep(400)
   const thumbJump = await evaluate(`(() => {
     const open = !!document.querySelector('.tp-overlay')
-    const firstDate = document.querySelector('.tp-mini-rail-cell[data-date]')?.dataset.date ?? null
     const selected = document.querySelector('.tp-cal-cell[data-selected]')?.dataset.date ?? null
-    return { open, firstDate, selected }
+    const calMonth = document.querySelector('.tp-cal-title')?.textContent ?? null
+    return { open, selected, calMonth }
   })()`)
   if (!thumbJump.open) fail('点缩略图日期格未打开面板')
-  if (thumbJump.firstDate !== thumbJump.selected) fail(`缩略图跳转日期不一致: 点击 ${thumbJump.firstDate}，选中 ${thumbJump.selected}`)
-  console.log(`OK 缩略图日期格点击 → 打开面板并选中 ${thumbJump.selected}`)
+  if (thumbJump.selected !== clickDate) fail(`缩略图跳转日期不一致: 点击 ${clickDate}，选中 ${thumbJump.selected}`)
+  console.log(`OK 缩略图日期格点击 → 打开面板并选中 ${clickDate}（视图 ${thumbJump.calMonth}）`)
 
   ws.close()
   await sleep(1500)

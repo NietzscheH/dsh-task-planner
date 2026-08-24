@@ -36,6 +36,30 @@ export interface Project {
   tasks: Task[]
   /** 已归档：不在主页面显示，可从归档浮窗恢复。 */
   archived: boolean
+  /** 卡片背景色（'#rrggbb'，'' 为无）。 */
+  color: string
+}
+
+/** 插件设置（存于数据文件的 settings 字段）。 */
+export interface PlannerSettings {
+  /** 顺延时复制：保留源任务，目标加副本（默认移动）。 */
+  rollCopy: boolean
+  /** 自动顺延：上一日/周未完成任务自动顺延到今天/本周。 */
+  autoRoll: boolean
+  /** 未来顺延：允许把未来日期的任务顺延到现在。 */
+  rollFuture: boolean
+  /** 仅显示当日待办：月历待办圆点只在今天显示。 */
+  pendingTodayOnly: boolean
+  /** 最近一次自动顺延的执行日期（'YYYY-MM-DD'，'' 为从未）。 */
+  autoRollDate: string
+}
+
+export const DEFAULT_SETTINGS: PlannerSettings = {
+  rollCopy: false,
+  autoRoll: false,
+  rollFuture: true,
+  pendingTodayOnly: false,
+  autoRollDate: '',
 }
 
 /** 插件全部持久化数据。 */
@@ -51,10 +75,12 @@ export interface TaskPlannerData {
   projects: Project[]
   /** 常用标签（用于拖拽复用）。 */
   tagPresets: TagPreset[]
+  /** 插件设置。 */
+  settings: PlannerSettings
 }
 
 export function emptyData(): TaskPlannerData {
-  return { version: 1, tags: [], daily: {}, weekly: {}, monthly: {}, projects: [], tagPresets: [] }
+  return { version: 1, tags: [], daily: {}, weekly: {}, monthly: {}, projects: [], tagPresets: [], settings: { ...DEFAULT_SETTINGS } }
 }
 
 /** 补齐缺失字段（导入旧版备份文件时使用）；结构不合法返回 null。 */
@@ -65,6 +91,17 @@ export function normalizeData(value: unknown): TaskPlannerData | null {
   if (typeof v.weekly !== 'object' || v.weekly === null || Array.isArray(v.weekly)) v.weekly = {}
   for (const project of v.projects) {
     if (typeof project.archived !== 'boolean') project.archived = false
+    if (typeof project.color !== 'string') project.color = ''
+  }
+  const rawSettings = (typeof v.settings === 'object' && v.settings !== null) ? v.settings as Partial<PlannerSettings> : {}
+  v.settings = {
+    ...DEFAULT_SETTINGS,
+    ...rawSettings,
+    rollCopy: Boolean(rawSettings.rollCopy),
+    autoRoll: Boolean(rawSettings.autoRoll),
+    rollFuture: rawSettings.rollFuture === undefined ? true : Boolean(rawSettings.rollFuture),
+    pendingTodayOnly: Boolean(rawSettings.pendingTodayOnly),
+    autoRollDate: typeof rawSettings.autoRollDate === 'string' ? rawSettings.autoRollDate : '',
   }
   return v
 }
@@ -133,25 +170,22 @@ export function daysInMonth(monthKey: string): number {
 }
 
 /**
- * 月历网格：42 格（6 行 × 7 列），周一开始。返回每格对应的 dateKey，
- * 不属于本月的格子为 null。
+ * 月历网格：42 格（6 行 × 7 列），周一开始，前后月日期填满。
+ * 每格都是真实 dateKey；是否本月由调用方比较前 7 位判断。
  */
-export function monthGrid(monthKey: string): (string | null)[] {
+export function monthGrid(monthKey: string): string[] {
   const [y, m] = monthKey.split('-').map((n) => Number.parseInt(n, 10))
   const first = new Date(y, m - 1, 1)
-  // getDay(): 0=周日 … 6=周六；以周一为 0。
-  const lead = (first.getDay() + 6) % 7
-  const cells: (string | null)[] = []
-  for (let i = 0; i < 42; i++) {
-    const day = i - lead + 1
-    const total = daysInMonth(monthKey)
-    if (day < 1 || day > total) {
-      cells.push(null)
-    } else {
-      cells.push(`${monthKey}-${String(day).padStart(2, '0')}`)
-    }
-  }
+  const lead = (first.getDay() + 6) % 7 // 周一为 0
+  const start = addDays(`${monthKey}-01`, -lead)
+  const cells: string[] = []
+  for (let i = 0; i < 42; i++) cells.push(addDays(start, i))
   return cells
+}
+
+/** 日期是否属于某个月（'YYYY-MM'）。 */
+export function inMonth(dateKey: string, monthKey: string): boolean {
+  return dateKey.slice(0, 7) === monthKey
 }
 
 const WEEKDAY_ZH = ['日', '一', '二', '三', '四', '五', '六']
@@ -426,13 +460,46 @@ export function looksLikeData(value: unknown): value is TaskPlannerData {
   return hasWeekly || hasMonthly
 }
 
+/** 深度克隆任务（保留 id，用于复制顺延的去重）。 */
+function cloneTask(task: Task): Task {
+  return { id: task.id, text: task.text, done: task.done, children: task.children.map(cloneTask) }
+}
+
+/**
+ * 「复制顺延」：把 source 中未完成的任务整棵复制到 target 末尾，
+ * 源保留；按任务 id 去重（目标已有同 id 则跳过）。返回复制数。
+ */
+export function copyUnfinished(source: Task[], target: Task[]): number {
+  const targetIds = new Set(target.map((t) => t.id))
+  let copied = 0
+  for (const task of source) {
+    if (task.done || targetIds.has(task.id)) continue
+    target.push(cloneTask(task))
+    copied += 1
+  }
+  return copied
+}
+
+/** 最近一个早于 today 且有未完成任务的日子 key；没有则 null。 */
+export function mostRecentUnfinishedDay(daily: Record<string, Task[]>, today: string): string | null {
+  const keys = Object.keys(daily).filter((k) => k < today && daily[k].some((t) => !t.done))
+  keys.sort()
+  return keys.length > 0 ? keys[keys.length - 1] : null
+}
+
+/** 最近一个早于 currentWeek 且有未完成任务的周 key（周一日期）；没有则 null。 */
+export function mostRecentUnfinishedWeek(weekly: Record<string, Task[]>, currentWeek: string): string | null {
+  const keys = Object.keys(weekly).filter((k) => k < currentWeek && weekly[k].some((t) => !t.done))
+  keys.sort()
+  return keys.length > 0 ? keys[keys.length - 1] : null
+}
+
 // ---------- 视图助手 ----------
 
-/** 把某月的标签按日期分组（月历与侧边栏缩略图共用）。 */
-export function groupTagsByDate(tags: Tag[], monthPrefix: string): Map<string, Tag[]> {
+/** 把所有标签按日期分组（月历与侧边栏缩略图共用，含月外日期）。 */
+export function groupTagsByDate(tags: Tag[]): Map<string, Tag[]> {
   const map = new Map<string, Tag[]>()
   for (const tag of tags) {
-    if (!tag.date.startsWith(`${monthPrefix}-`)) continue
     const list = map.get(tag.date) ?? []
     list.push(tag)
     map.set(tag.date, list)

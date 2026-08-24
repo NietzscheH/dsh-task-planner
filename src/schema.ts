@@ -4,6 +4,7 @@
  * node 半边构建时 zod 保持 external，与 profile 内实例共享。
  */
 import { z } from 'zod'
+import { DEFAULT_SETTINGS } from './data'
 
 const dateKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const monthKeySchema = z.string().regex(/^\d{4}-\d{2}$/)
@@ -36,6 +37,16 @@ const projectSchema = z.object({
   tasks: z.array(taskSchema),
   // default：早期版本没有归档字段的存量项目自动补 false。
   archived: z.boolean().default(false),
+  // default：早期版本没有颜色字段的存量项目自动补空串。
+  color: z.string().default(''),
+})
+
+const settingsSchema = z.object({
+  rollCopy: z.boolean().default(false),
+  autoRoll: z.boolean().default(false),
+  rollFuture: z.boolean().default(true),
+  pendingTodayOnly: z.boolean().default(false),
+  autoRollDate: z.string().default(''),
 })
 
 export const taskPlannerDataSchema = z.object({
@@ -49,6 +60,8 @@ export const taskPlannerDataSchema = z.object({
   projects: z.array(projectSchema),
   // default：v1 早期没有该字段的存量数据在解析时自动补齐，避免 invalid-record。
   tagPresets: z.array(tagPresetSchema).default([]),
+  // default：旧数据没有设置时补齐默认值（返回新副本，避免共享引用）。
+  settings: settingsSchema.default(() => ({ ...DEFAULT_SETTINGS })),
 })
 
 export type TaskPlannerDataSchema = typeof taskPlannerDataSchema

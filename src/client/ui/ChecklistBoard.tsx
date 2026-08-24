@@ -5,8 +5,8 @@
  */
 import { useMemo } from 'react'
 import {
-  addDays, addWeeks, currentWeekKey, formatDayLabel, formatWeekLabel, moveUnfinished,
-  taskStats, todayKey, type Task, type TaskPlannerData,
+  addDays, addWeeks, copyUnfinished, currentWeekKey, formatDayLabel, formatWeekLabel,
+  moveUnfinished, taskStats, todayKey, type Task, type TaskPlannerData,
 } from '../../data'
 import { ChevronLeftIcon, ChevronRightIcon } from '../icons'
 import { dataStore, mutateData, panelStore, usePanelState } from '../store'
@@ -64,12 +64,16 @@ export function ChecklistBoard({ kind }: { kind: ChecklistKind }): React.JSX.Ele
     mutateData((d) => {
       const source = kind === 'daily' ? (d.daily[key] ??= []) : (d.weekly[key] ??= [])
       const target = kind === 'daily' ? (d.daily[todayKey()] ??= []) : (d.weekly[currentWeekKey()] ??= [])
-      moveUnfinished(source, target)
+      if (d.settings.rollCopy) copyUnfinished(source, target)
+      else moveUnfinished(source, target)
     })
   }
 
   const progress = stats.total === 0 ? 0 : Math.round((stats.done / stats.total) * 100)
   const unfinished = stats.total - stats.done
+  // 未来日期（设置关闭「未来顺延」时）不显示顺延按钮
+  const isFuture = kind === 'daily' ? key > todayKey() : key > currentWeekKey()
+  const showRoll = !isCurrent && unfinished > 0 && (!isFuture || data.settings.rollFuture)
 
   return (
     <div>
@@ -105,10 +109,10 @@ export function ChecklistBoard({ kind }: { kind: ChecklistKind }): React.JSX.Ele
         </div>
       </div>
 
-      {!isCurrent && unfinished > 0 ? (
+      {showRoll ? (
         <div style={{ marginBottom: 10 }}>
           <button type="button" className="tp-btn" data-primary onClick={roll}>
-            顺延 {unfinished} 个未完成任务到{currentLabel}
+            {data.settings.rollCopy ? '复制' : '顺延'} {unfinished} 个未完成任务到{currentLabel}
           </button>
         </div>
       ) : null}

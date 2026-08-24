@@ -48,6 +48,16 @@ export function ArchiveIcon(props: SVGProps<SVGSVGElement>) {
   ))
 }
 
+export function MoreIcon(props: SVGProps<SVGSVGElement>) {
+  return base(props, (
+    <>
+      <circle cx="4" cy="8" r="1" fill="currentColor" stroke="none" />
+      <circle cx="8" cy="8" r="1" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="8" r="1" fill="currentColor" stroke="none" />
+    </>
+  ))
+}
+
 export function GripIcon(props: SVGProps<SVGSVGElement>) {
   return base(props, (
     <>

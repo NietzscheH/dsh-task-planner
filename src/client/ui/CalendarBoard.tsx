@@ -5,8 +5,8 @@
  */
 import { useMemo, useRef, useState, type DragEvent } from 'react'
 import {
-  addMonths, currentMonthKey, formatMonthLabel, monthGrid, newId, taskStats,
-  TAG_COLORS, todayKey, weekStart, type Tag, type TaskPlannerData,
+  addMonths, currentMonthKey, formatMonthLabel, groupTagsByDate, inMonth, monthGrid,
+  newId, taskStats, TAG_COLORS, todayKey, weekStart, type Tag, type TaskPlannerData,
 } from '../../data'
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, StarIcon, TrashIcon } from '../icons'
 import { dataStore, mutateData, panelStore, usePanelState } from '../store'
@@ -21,6 +21,7 @@ interface TagEditor {
 }
 
 function pendingOf(data: TaskPlannerData, dateKey: string): number {
+  if (data.settings.pendingTodayOnly && dateKey !== todayKey()) return 0
   const stats = taskStats(data.daily[dateKey] ?? [])
   return stats.total - stats.done
 }
@@ -34,16 +35,7 @@ export function CalendarBoard(): React.JSX.Element {
   const [presetSaved, setPresetSaved] = useState(false)
   const presetTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const tagsByDate = useMemo(() => {
-    const map = new Map<string, Tag[]>()
-    for (const tag of data.tags) {
-      if (!tag.date.startsWith(`${month}-`)) continue
-      const list = map.get(tag.date) ?? []
-      list.push(tag)
-      map.set(tag.date, list)
-    }
-    return map
-  }, [data.tags, month])
+  const tagsByDate = useMemo(() => groupTagsByDate(data.tags), [data.tags])
 
   const grid = useMemo(() => monthGrid(month), [month])
   const today = todayKey()
@@ -263,8 +255,8 @@ export function CalendarBoard(): React.JSX.Element {
         {WEEKDAYS.map((w) => <div key={w} className="tp-cal-weekday">{w}</div>)}
       </div>
       <div className="tp-cal-grid">
-        {grid.map((dateKey, i) => {
-          if (dateKey === null) return <div key={`empty-${i}`} className="tp-cal-cell" data-other />
+        {grid.map((dateKey) => {
+          const outOfMonth = !inMonth(dateKey, month)
           const tags = tagsByDate.get(dateKey) ?? []
           const pending = pendingOf(data, dateKey)
           return (
@@ -272,6 +264,7 @@ export function CalendarBoard(): React.JSX.Element {
               key={dateKey}
               className="tp-cal-cell"
               data-date={dateKey}
+              data-other={outOfMonth || undefined}
               data-today={dateKey === today || undefined}
               data-selected={dateKey === panel.dailyDate || undefined}
               data-drop={dragOverDate === dateKey || undefined}

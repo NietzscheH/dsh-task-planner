@@ -2,11 +2,12 @@
  * 侧边栏月历缩略图（方案 A）：
  * - 展开（wide）：带月份标题与日期数字的迷你月历，日期格显示标签色点；
  * - 折叠窄轨：纯色点日历（不显示数字）。
- * 点击日期格 = 打开面板并让日任务/周任务跳到该日期；点击标题/空白 = 开关面板。
+ * 42 格全部为真实日期（前后月填满），月外格与月内格同样显示日期与颜色；
+ * 点击日期格 = 打开面板并跳转到该日期所在月/日/周；点击标题/空白 = 开关面板。
  */
 import { useMemo } from 'react'
 import { useSyncExternalStore } from 'react'
-import { formatMonthLabel, groupTagsByDate, monthGrid, todayKey, weekStart } from '../../data'
+import { formatMonthLabel, groupTagsByDate, inMonth, monthGrid, todayKey, weekStart } from '../../data'
 import { dataStore, panelStore } from '../store'
 
 export function SidebarCalendar({ wide }: { wide?: boolean }): React.JSX.Element {
@@ -14,7 +15,7 @@ export function SidebarCalendar({ wide }: { wide?: boolean }): React.JSX.Element
   const data = useSyncExternalStore(dataStore.subscribe, dataStore.getSnapshot).data
   const month = panel.calendarMonth
   const grid = useMemo(() => monthGrid(month), [month])
-  const tagsByDate = useMemo(() => groupTagsByDate(data.tags, month), [data.tags, month])
+  const tagsByDate = useMemo(() => groupTagsByDate(data.tags), [data.tags])
   const today = todayKey()
 
   const toggle = () => {
@@ -24,7 +25,7 @@ export function SidebarCalendar({ wide }: { wide?: boolean }): React.JSX.Element
   const jump = (date: string) => {
     panelStore.update((s) => {
       s.open = true
-      s.calendarMonth = month
+      s.calendarMonth = date.slice(0, 7) // 月外格点击后视图跳到该日期所在月
       s.dailyDate = date
       s.weeklyWeek = weekStart(date)
     })
@@ -54,14 +55,14 @@ export function SidebarCalendar({ wide }: { wide?: boolean }): React.JSX.Element
             {['一', '二', '三', '四', '五', '六', '日'].map((w) => <span key={w}>{w}</span>)}
           </span>
           <span className="tp-mini-grid">
-            {grid.map((dateKey, i) => {
-              if (dateKey === null) return <span key={`e${i}`} className="tp-mini-cell" data-other />
+            {grid.map((dateKey) => {
               const tags = tagsByDate.get(dateKey) ?? []
               return (
                 <span
                   key={dateKey}
                   className="tp-mini-cell"
                   data-date={dateKey}
+                  data-other={!inMonth(dateKey, month) || undefined}
                   data-today={dateKey === today || undefined}
                   data-selected={dateKey === panel.dailyDate || undefined}
                   title={tags.length > 0 ? `${dateKey}：${tags.map((t) => t.text).join('、')}` : dateKey}
@@ -84,22 +85,21 @@ export function SidebarCalendar({ wide }: { wide?: boolean }): React.JSX.Element
         </>
       ) : (
         <span className="tp-mini-rail-grid" aria-label="月历缩略图">
-          {grid.map((dateKey, i) => {
-            const tags = dateKey === null ? [] : (tagsByDate.get(dateKey) ?? [])
+          {grid.map((dateKey) => {
+            const tags = tagsByDate.get(dateKey) ?? []
             return (
               <span
-                key={dateKey ?? `e${i}`}
+                key={dateKey}
                 className="tp-mini-rail-cell"
-                data-date={dateKey ?? undefined}
+                data-date={dateKey}
+                data-other={!inMonth(dateKey, month) || undefined}
                 data-today={dateKey === today || undefined}
                 data-selected={dateKey === panel.dailyDate || undefined}
                 style={tags[0] ? { background: tags[0].color } : undefined}
-                title={dateKey ? (tags.length > 0 ? `${dateKey}：${tags.map((t) => t.text).join('、')}` : dateKey) : undefined}
+                title={tags.length > 0 ? `${dateKey}：${tags.map((t) => t.text).join('、')}` : dateKey}
                 onClick={(e) => {
-                  if (dateKey) {
-                    e.stopPropagation()
-                    jump(dateKey)
-                  }
+                  e.stopPropagation()
+                  jump(dateKey)
                 }}
               />
             )

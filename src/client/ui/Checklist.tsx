@@ -105,11 +105,13 @@ function TaskRow(props: TaskRowProps): React.JSX.Element {
     <div
       className="tp-check-item"
       data-done={task.done || undefined}
-      data-drop={props.dropPlacementOf(task.id) ?? undefined}
-      onDragOver={(e) => props.onDragOverRow(e, task.id)}
-      onDrop={(e) => props.onDropRow(e, task.id)}
     >
-      <div className="tp-check-row">
+      <div
+        className="tp-check-row"
+        data-drop={props.dropPlacementOf(task.id) ?? undefined}
+        onDragOver={(e) => props.onDragOverRow(e, task.id)}
+        onDrop={(e) => props.onDropRow(e, task.id)}
+      >
         <button
           type="button"
           className="tp-check-box"
@@ -222,6 +224,7 @@ export function Checklist({ list, mutate, placeholder }: ChecklistProps): React.
   const handleDragOver = (e: DragEvent<HTMLDivElement>, id: string) => {
     if (!dragId) return
     e.preventDefault()
+    e.stopPropagation() // 只让最内层行处理，避免祖先行抢落点
     e.dataTransfer.dropEffect = 'move'
     const rect = e.currentTarget.getBoundingClientRect()
     const placement: DropPlacement = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
@@ -231,6 +234,7 @@ export function Checklist({ list, mutate, placeholder }: ChecklistProps): React.
   const handleDrop = (e: DragEvent<HTMLDivElement>, id: string) => {
     if (!dragId) return
     e.preventDefault()
+    e.stopPropagation()
     const rect = e.currentTarget.getBoundingClientRect()
     const placement: DropPlacement = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
     mutate((root) => moveTask(root, dragId, id, placement))

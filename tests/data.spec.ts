@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   addDays, addMonths, addSubtask, addTask, dateKeyToDate, daysInMonth, emptyData,
-  findTask, indentTask, monthGrid, moveUnfinished, newTask, removeTask, renameTask,
+  findTask, inMonth, indentTask, monthGrid, moveUnfinished, newTask, removeTask, renameTask,
   taskStats, toDateKey, toMonthKey, toggleTask,
 } from '../src/data'
 
@@ -30,17 +30,25 @@ describe('日期助手', () => {
     expect(daysInMonth('2026-08')).toBe(31)
   })
 
-  it('monthGrid 周一开始，42 格，前后填充为 null', () => {
-    // 2026-08-01 是周六（2026-08-20 是周四，反推：08-20 周四 → 08-01 周六）
+  it('monthGrid 周一开始，42 格全部为真实日期（前后月填满）', () => {
+    // 2026-08-01 是周六 → 首格为 2026-07-27（周一）
     const grid = monthGrid('2026-08')
     expect(grid).toHaveLength(42)
-    expect(grid[0]).toBeNull() // 周一列，8/1 前无填充? 周六开头 lead=5 → index 0 为 7/27? 不对
-    // 第一格应为 2026-07-27 若跨月；本实现只给 null
+    expect(grid[0]).toBe('2026-07-27')
     expect(grid[5]).toBe('2026-08-01')
-    expect(grid.filter((c) => c !== null)).toHaveLength(31)
-    // 最后一天 2026-08-31 是周一，在 index 5+30=35
+    expect(grid.filter((c) => c.slice(0, 7) === '2026-08')).toHaveLength(31)
+    // 2026-08-31 是周一，index = 5 + 30 = 35
     expect(grid[35]).toBe('2026-08-31')
-    expect(grid[36]).toBeNull()
+    expect(grid[36]).toBe('2026-09-01')
+    expect(grid[41]).toBe('2026-09-06')
+    // 跨年：2027-01-01 是周五 → 首格 2026-12-28
+    expect(monthGrid('2027-01')[0]).toBe('2026-12-28')
+  })
+
+  it('inMonth 判断', () => {
+    expect(inMonth('2026-08-01', '2026-08')).toBe(true)
+    expect(inMonth('2026-07-27', '2026-08')).toBe(false)
+    expect(inMonth('2026-09-06', '2026-08')).toBe(false)
   })
 
   it('dateKeyToDate 回读', () => {

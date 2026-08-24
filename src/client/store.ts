@@ -9,7 +9,10 @@
  */
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-runtime/client'
 import { useSyncExternalStore } from 'react'
-import { currentMonthKey, currentWeekKey, emptyData, todayKey, type TaskPlannerData } from '../data'
+import {
+  copyUnfinished, currentMonthKey, currentWeekKey, emptyData, mostRecentUnfinishedDay,
+  mostRecentUnfinishedWeek, moveUnfinished, todayKey, type PlannerSettings, type TaskPlannerData,
+} from '../data'
 import { fetchState, saveState } from './api'
 
 export interface PanelState {
@@ -104,6 +107,7 @@ export async function loadData(): Promise<void> {
   try {
     const data = await fetchState()
     dataStore.set({ status: 'ready', data, rev: 0, dirty: false, saveError: null })
+    runAutoRoll()
   } catch (error) {
     dataStore.update((s) => {
       s.status = 'error'
@@ -118,6 +122,45 @@ export function retryLoad(): void {
     s.saveError = null
   })
   void loadData()
+}
+
+/** 更新插件设置（落盘走统一防抖）。 */
+export function updateSettings(patch: Partial<PlannerSettings>): void {
+  mutateData((d) => {
+    Object.assign(d.settings, patch)
+  })
+}
+
+/**
+ * 自动顺延：开启时，把「最近一个有未完成任务的上一天/上一周」的任务
+ * 顺延到今天/本周（复制或移动取决于 rollCopy 设置）。
+ * 每天只执行一次（autoRollDate 防抖）；无来源时也记录日期，避免当天重复扫描。
+ */
+export function runAutoRoll(): void {
+  const snapshot = dataStore.getSnapshot()
+  if (snapshot.status !== 'ready') return
+  const settings = snapshot.data.settings
+  if (!settings.autoRoll) return
+  const today = todayKey()
+  if (settings.autoRollDate === today) return
+  const week = currentWeekKey()
+  const prevDay = mostRecentUnfinishedDay(snapshot.data.daily, today)
+  const prevWeek = mostRecentUnfinishedWeek(snapshot.data.weekly, week)
+  mutateData((d) => {
+    if (prevDay) {
+      const source = d.daily[prevDay] ?? []
+      const target = (d.daily[today] ??= [])
+      if (d.settings.rollCopy) copyUnfinished(source, target)
+      else moveUnfinished(source, target)
+    }
+    if (prevWeek) {
+      const source = d.weekly[prevWeek] ?? []
+      const target = (d.weekly[week] ??= [])
+      if (d.settings.rollCopy) copyUnfinished(source, target)
+      else moveUnfinished(source, target)
+    }
+    d.settings.autoRollDate = today
+  })
 }
 
 /** React 订阅钩子：面板状态快照（引用稳定，仅变更时更新）。 */

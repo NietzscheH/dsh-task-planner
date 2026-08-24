@@ -1,12 +1,13 @@
 /**
  * 项目板块：每个项目一张独立卡片，卡片宽度与日/周任务板块一致
  * （由父级通过 --tp-narrow 提供），自动换行排布；末尾是新建项目卡。
- * 卡片头部手柄支持拖拽排序（落点上半=插前、下半=插后）；
- * 项目可归档（不在主页显示），标题栏「已归档」按钮弹出浮窗一键恢复。
+ * 卡片头部手柄支持拖拽排序；「更多」⋮ 菜单收纳归档/颜色/删除；
+ * 颜色选择后卡片背景淡染（color-mix 12%）。归档项目从标题栏
+ * 「已归档」按钮弹出浮窗一键恢复。
  */
 import { useState, type DragEvent, type KeyboardEvent } from 'react'
-import { moveProject, newId, taskStats, type Project, type Task } from '../../data'
-import { ArchiveIcon, GripIcon, PlusIcon, TrashIcon } from '../icons'
+import { moveProject, newId, TAG_COLORS, taskStats, type Project, type Task } from '../../data'
+import { ArchiveIcon, GripIcon, MoreIcon, PlusIcon, TrashIcon } from '../icons'
 import { dataStore, mutateData } from '../store'
 import { Checklist, type DropPlacement } from './Checklist'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -26,6 +27,8 @@ function ProjectCard(props: ProjectCardProps): React.JSX.Element {
   const [renaming, setRenaming] = useState(false)
   const [draft, setDraft] = useState(project.name)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(false)
 
   const mutate = (fn: (root: Task[]) => void) => {
     mutateData((d) => {
@@ -58,6 +61,7 @@ function ProjectCard(props: ProjectCardProps): React.JSX.Element {
       d.projects = d.projects.filter((p) => p.id !== project.id)
     })
     setConfirmDelete(false)
+    setMenuOpen(false)
   }
 
   const archiveProject = () => {
@@ -65,6 +69,16 @@ function ProjectCard(props: ProjectCardProps): React.JSX.Element {
       const p = d.projects.find((x) => x.id === project.id)
       if (p) p.archived = true
     })
+    setMenuOpen(false)
+  }
+
+  const setColor = (color: string) => {
+    mutateData((d) => {
+      const p = d.projects.find((x) => x.id === project.id)
+      if (p) p.color = p.color === color ? '' : color
+    })
+    setMenuOpen(false)
+    setPaletteOpen(false)
   }
 
   const stats = taskStats(project.tasks)
@@ -74,6 +88,7 @@ function ProjectCard(props: ProjectCardProps): React.JSX.Element {
       className="tp-proj-card"
       data-project-id={project.id}
       data-drop={props.dropPlacement ?? undefined}
+      style={project.color ? { background: `color-mix(in srgb, ${project.color} 12%, transparent)` } : undefined}
       onDragOver={(e) => props.onDragOverCard(e, project.id)}
       onDrop={(e) => props.onDropCard(e, project.id)}
     >
@@ -114,23 +129,72 @@ function ProjectCard(props: ProjectCardProps): React.JSX.Element {
           >
             <GripIcon />
           </span>
-          <button
-            type="button"
-            className="tp-check-btn"
-            title="归档（不在主页显示，可从「已归档」浮窗恢复）"
-            onClick={archiveProject}
-          >
-            <ArchiveIcon />
-          </button>
-          <button
-            type="button"
-            className="tp-check-btn"
-            data-danger
-            title="删除项目"
-            onClick={() => setConfirmDelete(true)}
-          >
-            <TrashIcon />
-          </button>
+          <div className="tp-proj-menu-wrap">
+            <button
+              type="button"
+              className="tp-check-btn tp-proj-more"
+              data-open={menuOpen || undefined}
+              title="更多"
+              onClick={(e) => {
+                e.stopPropagation()
+                setMenuOpen((open) => !open)
+                setPaletteOpen(false)
+              }}
+            >
+              <MoreIcon />
+            </button>
+            {menuOpen ? (
+              <>
+                <div
+                  className="tp-menu-backdrop"
+                  onClick={() => setMenuOpen(false)}
+                />
+                <div className="tp-proj-menu" role="menu">
+                  <button
+                    type="button"
+                    className="tp-menu-item"
+                    onClick={archiveProject}
+                  >
+                    <ArchiveIcon /> 归档
+                  </button>
+                  <div className="tp-menu-item tp-menu-color">
+                    <button
+                      type="button"
+                      className="tp-menu-item-btn"
+                      data-open={paletteOpen || undefined}
+                      onClick={() => setPaletteOpen((open) => !open)}
+                    >
+                      <span className="tp-color-dot" style={{ background: project.color || 'transparent' }} />
+                      颜色
+                    </button>
+                    {paletteOpen ? (
+                      <div className="tp-menu-palette">
+                        {TAG_COLORS.map((color) => (
+                          <button
+                            key={color}
+                            type="button"
+                            className="tp-tagedit-swatch"
+                            data-active={project.color === color || undefined}
+                            style={{ background: color }}
+                            title={color}
+                            onClick={() => setColor(color)}
+                          />
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                  <button
+                    type="button"
+                    className="tp-menu-item"
+                    data-danger
+                    onClick={() => setConfirmDelete(true)}
+                  >
+                    <TrashIcon /> 删除
+                  </button>
+                </div>
+              </>
+            ) : null}
+          </div>
         </span>
       </div>
       <Checklist list={project.tasks} mutate={mutate} placeholder={`添加「${project.name}」的任务…`} />
@@ -160,7 +224,7 @@ export function ProjectsBoard(): React.JSX.Element {
     const name = newName.trim()
     if (name === '') return
     mutateData((d) => {
-      d.projects.push({ id: newId(), name, tasks: [], archived: false })
+      d.projects.push({ id: newId(), name, tasks: [], archived: false, color: '' })
     })
     setNewName('')
   }
@@ -227,6 +291,10 @@ export function ProjectsBoard(): React.JSX.Element {
                       title={`恢复「${p.name}」`}
                       onClick={() => restoreProject(p.id)}
                     >
+                      <span
+                        className="tp-archive-color-dot"
+                        style={p.color ? { background: p.color } : undefined}
+                      />
                       <span className="tp-archive-item-name">{p.name}</span>
                       <span className="tp-proj-count">{taskStats(p.tasks).total} 任务</span>
                     </button>
