@@ -10,8 +10,8 @@
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-runtime/client'
 import { useSyncExternalStore } from 'react'
 import {
-  copyUnfinished, currentMonthKey, currentWeekKey, emptyData, mostRecentUnfinishedDay,
-  mostRecentUnfinishedWeek, moveUnfinished, todayKey, type PlannerSettings, type TaskPlannerData,
+  addDays, addWeeks, copyUnfinished, currentMonthKey, currentWeekKey, emptyData,
+  moveUnfinished, todayKey, type PlannerSettings, type TaskPlannerData,
 } from '../data'
 import { fetchState, saveState } from './api'
 
@@ -132,9 +132,10 @@ export function updateSettings(patch: Partial<PlannerSettings>): void {
 }
 
 /**
- * 自动顺延：开启时，把「最近一个有未完成任务的上一天/上一周」的任务
- * 顺延到今天/本周（复制或移动取决于 rollCopy 设置）。
+ * 自动顺延：开启时，把「上一天 / 上一周」未完成的任务顺延到今天/本周
+ * （复制或移动取决于 rollCopy 设置）。
  * 每天只执行一次（autoRollDate 防抖）；无来源时也记录日期，避免当天重复扫描。
+ * 来源严格取上一天/上一周：已完成的副本不会再被更早的源任务重新顺延。
  */
 export function runAutoRoll(): void {
   const snapshot = dataStore.getSnapshot()
@@ -144,16 +145,18 @@ export function runAutoRoll(): void {
   const today = todayKey()
   if (settings.autoRollDate === today) return
   const week = currentWeekKey()
-  const prevDay = mostRecentUnfinishedDay(snapshot.data.daily, today)
-  const prevWeek = mostRecentUnfinishedWeek(snapshot.data.weekly, week)
+  const prevDay = addDays(today, -1)
+  const prevWeek = addWeeks(week, -1)
+  const hasPrevDay = (snapshot.data.daily[prevDay] ?? []).some((t) => !t.done)
+  const hasPrevWeek = (snapshot.data.weekly[prevWeek] ?? []).some((t) => !t.done)
   mutateData((d) => {
-    if (prevDay) {
+    if (hasPrevDay) {
       const source = d.daily[prevDay] ?? []
       const target = (d.daily[today] ??= [])
       if (d.settings.rollCopy) copyUnfinished(source, target)
       else moveUnfinished(source, target)
     }
-    if (prevWeek) {
+    if (hasPrevWeek) {
       const source = d.weekly[prevWeek] ?? []
       const target = (d.weekly[week] ??= [])
       if (d.settings.rollCopy) copyUnfinished(source, target)

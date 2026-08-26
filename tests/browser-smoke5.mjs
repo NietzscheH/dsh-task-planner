@@ -254,7 +254,7 @@ async function main() {
   if (!dots.todayHasDot || dots.anyOtherDot) fail(`待办点门控失败: ${JSON.stringify(dots)}`)
   console.log('OK 仅显示当日待办：只有今天的格子显示圆点')
 
-  // 3d. autoRoll：启动时把最近有未完成任务的昨天顺延到今天（移动模式）
+  // 3d. autoRoll：启动时把上一天未完成的任务顺延到今天（移动模式，严格上一天）
   await apiPut({
     version: 1, tags: [], daily: { [key(-2)]: [task('t-a', '两天前任务')], [key(-1)]: [task('t-b', '昨天任务2')] }, weekly: {}, monthly: {}, projects: [], tagPresets: [],
     settings: { ...baseSettings, autoRoll: true },
@@ -269,6 +269,27 @@ async function main() {
   if (data.daily[key(-2)]?.[0]?.text !== '两天前任务') fail('两天前的任务不应被顺延（只取最近有未完成任务的日子）')
   if (data.settings.autoRollDate !== key(0)) fail(`autoRollDate 未记录: ${data.settings.autoRollDate}`)
   console.log('OK 自动顺延：最近的昨天任务移到今天，两天前任务保持原位，日期已记录')
+
+  // 3e. 回归：更早日期未完成任务不得越过已完成的昨天重新顺延（bug 修复验证）
+  //     A(前天,未完成) / B(昨天,已完成) → 今天不应出现 A；周任务严格取上一周
+  await apiPut({
+    version: 1, tags: [], daily: {
+      [key(-3)]: [task('t-a', '三天前任务A')],
+      [key(-2)]: [task('t-b', '两天前任务B', true)],
+      [key(-1)]: [task('t-c', '昨天任务C', true)],
+    }, weekly: { [weekKey(-2)]: [task('t-w', '两周前周任务')], [weekKey(-1)]: [task('t-w2', '上周周任务')] }, monthly: {}, projects: [], tagPresets: [],
+    settings: { ...baseSettings, autoRoll: true },
+  })
+  await ct.evaluate(`location.reload(); true`)
+  await sleep(7000)
+  data = await apiGet()
+  const todayTexts = (data.daily[key(0)] ?? []).map((t) => t.text)
+  const thisWeekTexts = (data.weekly[weekKey(0)] ?? []).map((t) => t.text)
+  if (todayTexts.includes('三天前任务A')) fail('回归失败：三天前的 A 越过已完成的昨天被重新顺延')
+  if (todayTexts.length !== 0) fail(`回归失败：昨天已全部完成，今天不应有任何顺延: ${JSON.stringify(todayTexts)}`)
+  if (JSON.stringify(thisWeekTexts) !== JSON.stringify(['上周周任务'])) fail(`周任务严格上一周失败: ${JSON.stringify(thisWeekTexts)}`)
+  if ((data.weekly[weekKey(-2)] ?? []).some((t) => t.text === '两周前周任务') !== true) fail('两周前周任务不应被动')
+  console.log('OK 回归：已完成副本阻断更早任务重新顺延；周任务只取上一周')
 
   // ---------- 4. 项目「更多」菜单与颜色 ----------
   await apiPut({

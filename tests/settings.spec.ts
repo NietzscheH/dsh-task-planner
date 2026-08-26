@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  copyUnfinished, DEFAULT_SETTINGS, emptyData, mostRecentUnfinishedDay,
-  mostRecentUnfinishedWeek, moveUnfinished, newTask, normalizeData, type Task,
+  copyUnfinished, DEFAULT_SETTINGS, emptyData, moveUnfinished, newTask, normalizeData, type Task,
 } from '../src/data'
 import { taskPlannerDataSchema } from '../src/schema'
 
@@ -55,28 +54,6 @@ describe('顺延设置与助手', () => {
     expect(copied).toBe(1) // 只有 C（A 已在目标、B 已完成）
     expect(target.map((t) => t.text)).toEqual(['A', 'C'])
     expect(source.map((t) => t.text)).toEqual(['A', 'B', 'C']) // 源保留
-  })
-
-  it('mostRecentUnfinishedDay：跳过空档取最近', () => {
-    const daily: Record<string, Task[]> = {
-      '2026-08-18': [tree('老任务')],
-      '2026-08-20': [tree('已做完', true)],
-      '2026-08-21': [],
-      '2026-08-22': [tree('最近未完成')],
-    }
-    expect(mostRecentUnfinishedDay(daily, '2026-08-23')).toBe('2026-08-22')
-    expect(mostRecentUnfinishedDay(daily, '2026-08-22')).toBe('2026-08-18') // 20 号全完成、21 空
-    expect(mostRecentUnfinishedDay(daily, '2026-08-18')).toBeNull()
-  })
-
-  it('mostRecentUnfinishedWeek：同理会跳过空周', () => {
-    const weekly: Record<string, Task[]> = {
-      '2026-08-03': [tree('两周前')],
-      '2026-08-10': [],
-      '2026-08-17': [tree('上周未完成')],
-    }
-    expect(mostRecentUnfinishedWeek(weekly, '2026-08-24')).toBe('2026-08-17')
-    expect(mostRecentUnfinishedWeek(weekly, '2026-08-17')).toBe('2026-08-03')
   })
 
   it('moveUnfinished 行为不变（默认移动模式）', () => {

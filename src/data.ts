@@ -480,20 +480,6 @@ export function copyUnfinished(source: Task[], target: Task[]): number {
   return copied
 }
 
-/** 最近一个早于 today 且有未完成任务的日子 key；没有则 null。 */
-export function mostRecentUnfinishedDay(daily: Record<string, Task[]>, today: string): string | null {
-  const keys = Object.keys(daily).filter((k) => k < today && daily[k].some((t) => !t.done))
-  keys.sort()
-  return keys.length > 0 ? keys[keys.length - 1] : null
-}
-
-/** 最近一个早于 currentWeek 且有未完成任务的周 key（周一日期）；没有则 null。 */
-export function mostRecentUnfinishedWeek(weekly: Record<string, Task[]>, currentWeek: string): string | null {
-  const keys = Object.keys(weekly).filter((k) => k < currentWeek && weekly[k].some((t) => !t.done))
-  keys.sort()
-  return keys.length > 0 ? keys[keys.length - 1] : null
-}
-
 // ---------- 视图助手 ----------
 
 /** 把所有标签按日期分组（月历与侧边栏缩略图共用，含月外日期）。 */
