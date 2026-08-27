@@ -38,6 +38,8 @@ export interface Project {
   archived: boolean
   /** 卡片背景色（'#rrggbb'，'' 为无）。 */
   color: string
+  /** 隐藏已完成任务：开启后本项目内已完成任务不显示。 */
+  hideDone: boolean
 }
 
 /** 插件设置（存于数据文件的 settings 字段）。 */
@@ -92,6 +94,7 @@ export function normalizeData(value: unknown): TaskPlannerData | null {
   for (const project of v.projects) {
     if (typeof project.archived !== 'boolean') project.archived = false
     if (typeof project.color !== 'string') project.color = ''
+    if (typeof project.hideDone !== 'boolean') project.hideDone = false
   }
   const rawSettings = (typeof v.settings === 'object' && v.settings !== null) ? v.settings as Partial<PlannerSettings> : {}
   v.settings = {
@@ -458,6 +461,20 @@ export function looksLikeData(value: unknown): value is TaskPlannerData {
   const hasWeekly = typeof v.weekly === 'object' && v.weekly !== null && !Array.isArray(v.weekly)
   const hasMonthly = typeof v.monthly === 'object' && v.monthly !== null && !Array.isArray(v.monthly)
   return hasWeekly || hasMonthly
+}
+
+/**
+ * 过滤已完成任务（「隐藏已完成」开关用）：
+ * 已完成任务连同子树整体隐藏；未完成任务保留，其子任务递归过滤。
+ * 返回浅克隆树（显示用；数据层操作仍作用于完整列表）。
+ */
+export function filterUnfinishedTree(tasks: Task[]): Task[] {
+  const out: Task[] = []
+  for (const task of tasks) {
+    if (task.done) continue
+    out.push({ ...task, children: filterUnfinishedTree(task.children) })
+  }
+  return out
 }
 
 /** 深度克隆任务（保留 id，用于复制顺延的去重）。 */

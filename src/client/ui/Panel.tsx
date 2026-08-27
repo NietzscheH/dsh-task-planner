@@ -78,6 +78,8 @@ export function TaskPlannerPanel(): React.JSX.Element | null {
   const dataState = useDataState()
   const fileInput = useRef<HTMLInputElement | null>(null)
   const dailyRef = useRef<HTMLElement | null>(null)
+  const calRef = useRef<HTMLElement | null>(null)
+  const [calHeight, setCalHeight] = useState(0)
   // 懒初始化：首帧即真实侧边栏宽度，避免从 0 动画滑入导致的闪烁；
   // 测量失败回退 264（侧边栏最小展开宽度），而不是 0（全屏盖住侧边栏）。
   const [left, setLeft] = useState(() => {
@@ -114,6 +116,22 @@ export function TaskPlannerPanel(): React.JSX.Element | null {
       observer.disconnect()
       window.removeEventListener('resize', update)
     }
+  }, [panel.open])
+
+  // 上半区高度 = 月历内容高度：日/周任务板块以月历高度为上限，超出内部滚动。
+  // 注意测量内层 div（内容自然高度），板块本身会被 grid stretch 到行高，
+  // 直接量板块会形成循环（行高被任务撑高 → 板块被拉伸 → 测得虚高）。
+  useEffect(() => {
+    if (!panel.open) return
+    const cal = calRef.current
+    if (!cal) return
+    const content = cal.firstElementChild as HTMLElement | null
+    const target = content ?? cal
+    const update = () => setCalHeight(Math.round(target.getBoundingClientRect().height))
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(target)
+    return () => observer.disconnect()
   }, [panel.open])
 
   // 项目卡宽度 = 日任务板宽度。
@@ -175,8 +193,11 @@ export function TaskPlannerPanel(): React.JSX.Element | null {
             </div>
           ) : (
             <>
-              <div className="tp-board-top">
-                <section className="tp-board-cal" aria-label="月历">
+              <div
+                className="tp-board-top"
+                style={calHeight > 0 ? ({ '--tp-top-h': `${calHeight}px` } as React.CSSProperties) : undefined}
+              >
+                <section ref={calRef} className="tp-board-cal" aria-label="月历">
                   <CalendarBoard />
                 </section>
                 <section ref={dailyRef} className="tp-board-narrow" data-board="daily" aria-label="日任务">

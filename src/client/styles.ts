@@ -30,9 +30,9 @@ const CSS = `
 .tp-btn[data-saved] svg{fill:currentColor;stroke:none}
 
 /* 单页布局：上区三列（月历宽 + 日/周任务窄列），下区项目卡 */
-.tp-board-top{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+.tp-board-top{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:stretch}
 .tp-board-cal{min-width:0}
-.tp-board-narrow{min-width:0;padding-left:14px;border-left:1px solid var(--dsw-alias-border-l2,#d1d9e0)}
+.tp-board-narrow{min-width:0;padding-left:14px;border-left:1px solid var(--dsw-alias-border-l2,#d1d9e0);max-height:var(--tp-top-h,none);overflow-y:auto;--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2,#c8d1da);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2,#a9b5c0)}
 .tp-board-projects{margin-top:20px;padding-top:14px;border-top:1px solid var(--dsw-alias-border-l2,#d1d9e0)}
 .tp-section-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
 .tp-section-title{font-size:14px;font-weight:600;color:var(--dsw-alias-label-secondary,#59636e)}
@@ -54,6 +54,8 @@ const CSS = `
 .tp-menu-item{display:flex;align-items:center;gap:7px;padding:6px 8px;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-primary,#1f2328);cursor:pointer;font-size:13px;text-align:left}
 .tp-menu-item:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 .tp-menu-item[data-danger]{color:var(--dsw-alias-state-error-primary,#e5484d)}
+.tp-menu-item-mark{display:inline-block;width:14px;flex:none;color:var(--dsw-alias-brand-primary,#2f81f7)}
+.tp-menu-item[data-active]{color:var(--dsw-alias-brand-primary,#2f81f7)}
 .tp-menu-color{display:flex;flex-direction:column;align-items:stretch;padding:0;gap:2px}
 .tp-menu-color:hover{background:transparent}
 .tp-menu-item-btn{display:flex;align-items:center;gap:7px;padding:6px 8px;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-primary,#1f2328);cursor:pointer;font-size:13px;text-align:left}

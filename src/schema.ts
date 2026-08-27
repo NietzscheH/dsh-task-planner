@@ -39,6 +39,8 @@ const projectSchema = z.object({
   archived: z.boolean().default(false),
   // default：早期版本没有颜色字段的存量项目自动补空串。
   color: z.string().default(''),
+  // default：早期版本没有隐藏完成开关的存量项目自动补 false。
+  hideDone: z.boolean().default(false),
 })
 
 const settingsSchema = z.object({

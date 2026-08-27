@@ -374,6 +374,88 @@ async function main() {
     console.log('SKIP 设置入口未找到（尽力而为）')
   }
 
+  // ---------- 6. 上半区高度固定：任务再多也不推移下界 ----------
+  const manyTasks = Array.from({ length: 30 }, (_, i) => task(`t-m${i}`, `海量任务${i}`))
+  await apiPut({
+    version: 1, tags: [], daily: { [key(0)]: manyTasks }, weekly: {}, monthly: {}, projects: [], tagPresets: [],
+    settings: baseSettings,
+  })
+  await ct.evaluate(`location.reload(); true`)
+  await sleep(6000)
+  await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`)
+  await sleep(700)
+  const heightCheck = await ct.evaluate(`(() => {
+    const top = document.querySelector('.tp-board-top').getBoundingClientRect()
+    const cal = document.querySelector('.tp-board-cal').getBoundingClientRect()
+    const daily = document.querySelector('[data-board="daily"]').getBoundingClientRect()
+    const dailyEl = document.querySelector('[data-board="daily"]')
+    return {
+      topH: Math.round(top.height), calH: Math.round(cal.height), dailyH: Math.round(daily.height),
+      dailyScrollable: dailyEl.scrollHeight > dailyEl.clientHeight + 5,
+      withinTop: daily.bottom <= top.bottom + 1,
+    }
+  })()`)
+  if (Math.abs(heightCheck.topH - heightCheck.calH) > 2) fail(`上半区高度未固定为月历高度: ${JSON.stringify(heightCheck)}`)
+  if (!heightCheck.dailyScrollable) fail('任务过多时日任务板块未出现内部滚动')
+  if (!heightCheck.withinTop) fail('日任务板块超出了上半区下界')
+  console.log(`OK 上半区高度固定（=${heightCheck.calH}px），日任务内部滚动（${heightCheck.dailyH}px 高）`)
+
+  // ---------- 7. 项目隐藏已完成任务 ----------
+  await apiPut({
+    version: 1, tags: [], daily: {}, weekly: {}, monthly: {},
+    projects: [{ id: 'p-hd', name: '隐藏测试', tasks: [task('p-a', '未完成任务'), task('p-b', '已完成任务', true), { ...task('p-c', '父未完成'), children: [task('p-c1', '子已完成', true)] }], archived: false, color: '', hideDone: false }],
+    tagPresets: [], settings: baseSettings,
+  })
+  await ct.evaluate(`location.reload(); true`)
+  await sleep(6000)
+  await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`)
+  await sleep(600)
+  await ct.evaluate(`(() => {
+    const card = document.querySelector('.tp-proj-card[data-project-id="p-hd"]')
+    card.querySelector('.tp-proj-more').click()
+    return true
+  })()`)
+  await sleep(300)
+  await ct.evaluate(`(() => {
+    const item = [...document.querySelectorAll('.tp-proj-menu .tp-menu-item')].find(b => b.textContent.includes('隐藏已完成任务'))
+    item.click()
+    return true
+  })()`)
+  await sleep(600)
+  const hidden = await ct.evaluate(`(() => {
+    const card = document.querySelector('.tp-proj-card[data-project-id="p-hd"]')
+    const texts = [...card.querySelectorAll('.tp-check-text-input')].map(t => t.value)
+    const count = card.querySelector('.tp-proj-count').textContent
+    return { texts, count }
+  })()`)
+  if (hidden.texts.includes('已完成任务')) fail('隐藏后已完成任务仍在显示')
+  if (hidden.texts.includes('子已完成')) fail('隐藏后已完成子任务仍在显示')
+  if (!hidden.texts.includes('未完成任务') || !hidden.texts.includes('父未完成')) fail(`未完成任务被误隐藏: ${JSON.stringify(hidden.texts)}`)
+  if (hidden.count !== '2/4') fail(`计数应保持 2/4，实际 ${hidden.count}`)
+  await sleep(1000) // 等防抖保存落盘
+  let data2 = await apiGet()
+  if (data2.projects.find((p) => p.id === 'p-hd')?.hideDone !== true) fail('hideDone 未落盘')
+  // 再点一次恢复显示
+  await ct.evaluate(`(() => {
+    const card = document.querySelector('.tp-proj-card[data-project-id="p-hd"]')
+    card.querySelector('.tp-proj-more').click()
+    return true
+  })()`)
+  await sleep(300)
+  await ct.evaluate(`(() => {
+    const item = [...document.querySelectorAll('.tp-proj-menu .tp-menu-item')].find(b => b.textContent.includes('隐藏已完成任务'))
+    item.click()
+    return true
+  })()`)
+  await sleep(600)
+  const restored = await ct.evaluate(`(() => {
+    const card = document.querySelector('.tp-proj-card[data-project-id="p-hd"]')
+    const texts = [...card.querySelectorAll('.tp-check-text-input')].map(t => t.value)
+    return texts.includes('已完成任务')
+  })()`)
+  if (!restored) fail('再次点击后已完成任务未恢复显示')
+  console.log('OK 项目「隐藏已完成任务」开关生效（隐藏/恢复、计数不变、落盘）')
+
   ct.close()
   await sleep(1500)
   await apiPut(original)

@@ -6,7 +6,7 @@
  * 「已归档」按钮弹出浮窗一键恢复。
  */
 import { useState, type DragEvent, type KeyboardEvent } from 'react'
-import { moveProject, newId, TAG_COLORS, taskStats, type Project, type Task } from '../../data'
+import { filterUnfinishedTree, moveProject, newId, TAG_COLORS, taskStats, type Project, type Task } from '../../data'
 import { ArchiveIcon, GripIcon, MoreIcon, PlusIcon, TrashIcon } from '../icons'
 import { dataStore, mutateData } from '../store'
 import { Checklist, type DropPlacement } from './Checklist'
@@ -186,6 +186,20 @@ function ProjectCard(props: ProjectCardProps): React.JSX.Element {
                   <button
                     type="button"
                     className="tp-menu-item"
+                    data-active={project.hideDone || undefined}
+                    onClick={() => {
+                      mutateData((d) => {
+                        const p = d.projects.find((x) => x.id === project.id)
+                        if (p) p.hideDone = !p.hideDone
+                      })
+                      setMenuOpen(false)
+                    }}
+                  >
+                    <span className="tp-menu-item-mark">{project.hideDone ? '✓' : ''}</span> 隐藏已完成任务
+                  </button>
+                  <button
+                    type="button"
+                    className="tp-menu-item"
                     data-danger
                     onClick={() => setConfirmDelete(true)}
                   >
@@ -197,7 +211,11 @@ function ProjectCard(props: ProjectCardProps): React.JSX.Element {
           </div>
         </span>
       </div>
-      <Checklist list={project.tasks} mutate={mutate} placeholder={`添加「${project.name}」的任务…`} />
+      <Checklist
+        list={project.hideDone ? filterUnfinishedTree(project.tasks) : project.tasks}
+        mutate={mutate}
+        placeholder={`添加「${project.name}」的任务…`}
+      />
       {confirmDelete ? (
         <ConfirmDialog
           title="删除项目"
@@ -224,7 +242,7 @@ export function ProjectsBoard(): React.JSX.Element {
     const name = newName.trim()
     if (name === '') return
     mutateData((d) => {
-      d.projects.push({ id: newId(), name, tasks: [], archived: false, color: '' })
+      d.projects.push({ id: newId(), name, tasks: [], archived: false, color: '', hideDone: false })
     })
     setNewName('')
   }
