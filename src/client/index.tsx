@@ -11,11 +11,11 @@
  * 用 keepalive fetch 兜底保存。
  */
 import type { Context } from '@deepseek-ai/cordis'
-import type { SlotRegistry } from '@deepseek-ai/dsh-client-runtime/client'
-// 空类型导入：把 sidebar / layout 包的 SlotMap 声明合并进作用域，
-// 使 'sidebar.footer.action' 与 'shell.overlay' 成为合法槽位键。
+import type { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
+// 空类型导入：把 sidebar / layout / settings 包的 SlotMap 声明合并进作用域，
+// 使 'sidebar.footer.action'、'shell.overlay' 与 'settings.section' 成为合法槽位键。
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
-import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings-general/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import { dataStore, loadData, runAutoRoll } from './store'
 import { installStyles } from './styles'

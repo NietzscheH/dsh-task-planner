@@ -11,14 +11,13 @@ const PLUGIN_ID = '@dsh-external/dsh-task-planner'
 /** dsh web shell 冻结模块表里共享的模块说明符。 */
 const PLATFORM_MODULES = [
   'react', 'react/jsx-runtime', 'react-dom', 'react-dom/client', '@deepseek-ai/cordis',
+  '@deepseek-ai/dsh-client-store',
   '@deepseek-ai/dsh-client-ui-slots',
-  '@deepseek-ai/dsh-client-web-react',
   '@deepseek-ai/dsh-client-ui-primitives',
-  '@deepseek-ai/dsh-client-schema-form',
 ] as const
 
-/** 从 loader 模块表解析的 external。 */
-const CLIENT_EXTERNALS: readonly string[] = [...PLATFORM_MODULES, '@deepseek-ai/dsh-client-runtime/client']
+/** 从 loader 模块表解析的 external（client-store 是 shell seed，不打进 bundle）。 */
+const CLIENT_EXTERNALS: readonly string[] = [...PLATFORM_MODULES]
 
 export default [
   {

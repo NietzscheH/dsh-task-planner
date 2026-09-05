@@ -7,7 +7,7 @@
  * 是单 bundle，所有 import 位置共享同一实例）。数据以 host 为唯一权威来源：
  * 变更乐观写入本地 store，防抖 400ms 后整份 PUT 回 host。
  */
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-runtime/client'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { useSyncExternalStore } from 'react'
 import {
   addDays, addWeeks, copyUnfinished, currentMonthKey, currentWeekKey, emptyData,

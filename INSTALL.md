@@ -4,7 +4,11 @@
 `~/.dsh/storages/task_planner.json`，安装/回滚/升级验证都不会动它。
 
 > 当前状态：已安装进 `~/.dsh/profiles/web`（`link:` 软链到本目录），
-> 在 dsh **0.1.1-rc.2** 上验证通过（2026-08）。
+> 在 dsh **0.1.2-rc.1** 上适配并验证通过（2026-09）。
+> 客户端 API 已迁移：`@deepseek-ai/dsh-client-runtime/client` →
+> `@deepseek-ai/dsh-client-store`（createSnapshotStore）与
+> `@deepseek-ai/dsh-client-ui-renderer/client`（SlotRegistry 类型）；
+> `dsh.client.inject` 已清空（只依赖 shell seed）。
 
 ## 一、安装
 
