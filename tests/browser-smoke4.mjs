@@ -7,6 +7,9 @@
  * 运行：node tests/browser-smoke4.mjs [baseUrl]
  */
 const BASE = process.argv[2] ?? 'http://127.0.0.1:3081'
+// 新版 DSH 的浏览器会话令牌（从实例启动输出获取）：设置 DSH_TEST_TOKEN 后自动拼进 URL
+const TOKEN = process.env.DSH_TEST_TOKEN ?? ''
+const HOME = TOKEN ? `${BASE}/?token=${encodeURIComponent(TOKEN)}` : `${BASE}/`
 const CDP_BASE = 'http://127.0.0.1:9222'
 const DL_DIR = '/tmp/dsh-smoke4-dl'
 
@@ -66,7 +69,7 @@ async function main() {
   const SET_INPUT = (selector, value) => `(() => {
     const input = document.querySelector(${JSON.stringify(selector)})
     if (!input) return false
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)})
+    Object.getOwnPropertyDescriptor((input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype), 'value').set.call(input, ${JSON.stringify(value)})
     input.dispatchEvent(new Event('input', { bubbles: true }))
     return true
   })()`
@@ -74,7 +77,7 @@ async function main() {
   await send('Page.enable')
   await send('Runtime.enable')
   await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DL_DIR })
-  await send('Page.navigate', { url: `${BASE}/` })
+  await send('Page.navigate', { url: HOME })
   await sleep(6000)
 
   // 1. 缩略图存在（headless 下侧边栏折叠为窄轨 → 纯色点日历 42 格）
@@ -153,11 +156,11 @@ async function main() {
   await sleep(400)
   const emptyRowFocused = await evaluate(`document.activeElement && document.activeElement.classList.contains('tp-check-text-input') && document.activeElement.value === ''`)
   if (!emptyRowFocused) fail('行内 Enter 后未聚焦新的空行')
-  await evaluate(`(() => { const input = document.activeElement; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '键盘任务2'); input.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
+  await evaluate(`(() => { const input = document.activeElement; Object.getOwnPropertyDescriptor((input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype), 'value').set.call(input, '键盘任务2'); input.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
   await sleep(100)
   await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); true`)
   await sleep(400)
-  await evaluate(`(() => { const input = document.activeElement; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '键盘任务3'); input.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
+  await evaluate(`(() => { const input = document.activeElement; Object.getOwnPropertyDescriptor((input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype), 'value').set.call(input, '键盘任务3'); input.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
   await sleep(100)
   await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`)
   await sleep(400)
@@ -295,11 +298,11 @@ async function main() {
   // 7.7 项目拖拽排序：新建两个项目，把后者拖到前者之前
   await evaluate(SET_INPUT('.tp-proj-new-input', '拖拽项目A'))
   await sleep(100)
-  await evaluate(`document.querySelector('.tp-proj-new .tp-btn[data-primary]').click(); true`)
+  await evaluate(`(() => { const i = document.querySelector('.tp-proj-new-input'); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true })()`)
   await sleep(400)
   await evaluate(SET_INPUT('.tp-proj-new-input', '拖拽项目B'))
   await sleep(100)
-  await evaluate(`document.querySelector('.tp-proj-new .tp-btn[data-primary]').click(); true`)
+  await evaluate(`(() => { const i = document.querySelector('.tp-proj-new-input'); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true })()`)
   await sleep(400)
   await evaluate(`(() => {
     const cards = [...document.querySelectorAll('.tp-proj-card[data-project-id]')]
@@ -339,7 +342,7 @@ async function main() {
   // 7.8 项目归档与恢复
   await evaluate(SET_INPUT('.tp-proj-new-input', '归档测试项目'))
   await sleep(100)
-  await evaluate(`document.querySelector('.tp-proj-new .tp-btn[data-primary]').click(); true`)
+  await evaluate(`(() => { const i = document.querySelector('.tp-proj-new-input'); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true })()`)
   await sleep(400)
   const archiveTarget = await evaluate(`(() => {
     const card = [...document.querySelectorAll('.tp-proj-card[data-project-id]')].find(c => c.querySelector('.tp-proj-title')?.textContent === '归档测试项目')

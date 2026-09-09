@@ -210,7 +210,7 @@ export function CalendarBoard(): React.JSX.Element {
             placeholder="标签文本，例如：出差 / 生日 / 截止"
             onChange={(e) => setEditor({ ...editor, text: e.target.value })}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') saveEditor()
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) saveEditor()
               if (e.key === 'Escape') setEditor(null)
             }}
           />

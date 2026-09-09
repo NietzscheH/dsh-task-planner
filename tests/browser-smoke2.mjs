@@ -8,6 +8,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const BASE = process.argv[2] ?? 'http://127.0.0.1:3081'
+// 新版 DSH 的浏览器会话令牌（从实例启动输出获取）：设置 DSH_TEST_TOKEN 后自动拼进 URL
+const TOKEN = process.env.DSH_TEST_TOKEN ?? ''
+const HOME = TOKEN ? `${BASE}/?token=${encodeURIComponent(TOKEN)}` : `${BASE}/`
 const CDP_BASE = 'http://127.0.0.1:9222'
 const DL_DIR = join(tmpdir(), 'dsh-smoke-dl')
 
@@ -66,7 +69,7 @@ async function newTab() {
 const SET_INPUT = (selector, value) => `(() => {
   const input = document.querySelector(${JSON.stringify(selector)})
   if (!input) return false
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)})
+  Object.getOwnPropertyDescriptor((input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype), 'value').set.call(input, ${JSON.stringify(value)})
   input.dispatchEvent(new Event('input', { bubbles: true }))
   return true
 })()`
@@ -96,7 +99,7 @@ async function main() {
     const ct = await newTab()
     await ct.send('Page.enable')
     await ct.send('Runtime.enable')
-    await ct.send('Page.navigate', { url: `${BASE}/` })
+    await ct.send('Page.navigate', { url: HOME })
     await openPanel(ct)
     await ct.evaluate(SET_INPUT('[data-board="daily"] .tp-check-input', '刷新持久化任务'))
     await sleep(100)
@@ -116,7 +119,7 @@ async function main() {
       const ct = await newTab()
     await ct.send('Page.enable')
     await ct.send('Runtime.enable')
-    await ct.send('Page.navigate', { url: `${BASE}/` })
+    await ct.send('Page.navigate', { url: HOME })
     await openPanel(ct)
     await ct.evaluate(`true`) // 单页布局：月历始终可见，无需切页签
     await sleep(300)
@@ -167,7 +170,7 @@ async function main() {
     await ct.send('Page.enable')
     await ct.send('Runtime.enable')
     await ct.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DL_DIR })
-    await ct.send('Page.navigate', { url: `${BASE}/` })
+    await ct.send('Page.navigate', { url: HOME })
     await openPanel(ct)
     await ct.evaluate(`document.querySelector('.tp-icon-btn[title="导出 JSON 备份"]').click(); true`)
     await sleep(800)
@@ -193,7 +196,7 @@ async function main() {
     const ct = await newTab()
     await ct.send('Page.enable')
     await ct.send('Runtime.enable')
-    await ct.send('Page.navigate', { url: `${BASE}/` })
+    await ct.send('Page.navigate', { url: HOME })
     await openPanel(ct)
     const doc = await ct.send('DOM.getDocument')
     const node = await ct.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: 'input[type=file]' })
@@ -212,7 +215,7 @@ async function main() {
       const ct = await newTab()
     await ct.send('Page.enable')
     await ct.send('Runtime.enable')
-    await ct.send('Page.navigate', { url: `${BASE}/` })
+    await ct.send('Page.navigate', { url: HOME })
     await openPanel(ct)
     await ct.evaluate(SET_INPUT('[data-board="daily"] .tp-check-input', '关页兜底任务'))
     await sleep(100)

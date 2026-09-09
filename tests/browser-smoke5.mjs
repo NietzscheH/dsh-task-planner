@@ -5,6 +5,9 @@
  * 运行：node tests/browser-smoke5.mjs [baseUrl]
  */
 const BASE = process.argv[2] ?? 'http://127.0.0.1:3081'
+// 新版 DSH 的浏览器会话令牌（从实例启动输出获取）：设置 DSH_TEST_TOKEN 后自动拼进 URL
+const TOKEN = process.env.DSH_TEST_TOKEN ?? ''
+const HOME = TOKEN ? `${BASE}/?token=${encodeURIComponent(TOKEN)}` : `${BASE}/`
 const CDP_BASE = 'http://127.0.0.1:9222'
 
 function fail(message) {
@@ -63,7 +66,7 @@ async function newTab() {
 const SET_INPUT = (selector, value) => `(() => {
   const input = document.querySelector(${JSON.stringify(selector)})
   if (!input) return false
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)})
+  Object.getOwnPropertyDescriptor((input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype), 'value').set.call(input, ${JSON.stringify(value)})
   input.dispatchEvent(new Event('input', { bubbles: true }))
   return true
 })()`
@@ -88,7 +91,7 @@ async function main() {
   const ct = await newTab()
   await ct.send('Page.enable')
   await ct.send('Runtime.enable')
-  await ct.send('Page.navigate', { url: `${BASE}/` })
+  await ct.send('Page.navigate', { url: HOME })
   await sleep(6000)
   await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`)
   await sleep(500)
@@ -455,6 +458,62 @@ async function main() {
   })()`)
   if (!restored) fail('再次点击后已完成任务未恢复显示')
   console.log('OK 项目「隐藏已完成任务」开关生效（隐藏/恢复、计数不变、落盘）')
+
+  // ---------- 8. 无「添加」按钮 + 长任务名多行显示 ----------
+  const noAddButtons = await ct.evaluate(`({
+    checklist: !document.querySelector('.tp-check-add button'),
+    projectNew: !document.querySelector('.tp-proj-new .tp-btn'),
+  })`)
+  if (!noAddButtons.checklist || !noAddButtons.projectNew) fail(`「添加」按钮未移除: ${JSON.stringify(noAddButtons)}`)
+  console.log('OK 「添加」按钮已移除（日/周任务、新建项目）')
+
+  // 长任务名自动多行 + Shift+Enter 换行
+  await apiPut({
+    version: 1, tags: [], daily: {}, weekly: {}, monthly: {}, projects: [], tagPresets: [], settings: baseSettings,
+  })
+  await ct.evaluate(`location.reload(); true`)
+  await sleep(6000)
+  await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`)
+  await sleep(600)
+  const longText = '这是一个非常非常长的任务名称'.repeat(3)
+  await ct.evaluate(`(() => {
+    const input = document.querySelector('[data-board="daily"] .tp-check-input')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify('长任务测试')})
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    return true
+  })()`)
+  await sleep(500)
+  const multiline = await ct.evaluate(`(() => {
+    const ta = document.querySelector('[data-board="daily"] .tp-check-text-input')
+    if (!ta) return null
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(ta, ${JSON.stringify(longText)})
+    ta.dispatchEvent(new Event('input', { bubbles: true }))
+    return true
+  })()`)
+  if (!multiline) fail('未找到任务行 textarea')
+  await sleep(500)
+  const wrap = await ct.evaluate(`(() => {
+    const ta = document.querySelector('[data-board="daily"] .tp-check-text-input')
+    const single = 26
+    return { clientH: ta.clientHeight, scrollH: ta.scrollHeight, tag: ta.tagName, wrapped: ta.clientHeight > single + 4 }
+  })()`)
+  if (wrap.tag !== 'TEXTAREA' || !wrap.wrapped) fail(`长任务名未多行显示: ${JSON.stringify(wrap)}`)
+  console.log(`OK 长任务名自动多行（高度 ${wrap.clientH}px）`)
+  // Shift+Enter 换行
+  await ct.evaluate(`(() => {
+    const ta = document.querySelector('[data-board="daily"] .tp-check-text-input')
+    ta.focus()
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true }))
+    return true
+  })()`)
+  await sleep(400)
+  const shiftEnter = await ct.evaluate(`(() => {
+    const ta = document.querySelector('[data-board="daily"] .tp-check-text-input')
+    return { rows: document.querySelectorAll('[data-board="daily"] .tp-check-item').length, focused: document.activeElement === ta }
+  })()`)
+  if (shiftEnter.rows !== 1) fail(`Shift+Enter 不应新建任务: ${JSON.stringify(shiftEnter)}`)
+  console.log('OK Shift+Enter 不新建任务（仅换行）')
 
   ct.close()
   await sleep(1500)

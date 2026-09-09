@@ -7,7 +7,7 @@
  */
 import { useState, type DragEvent, type KeyboardEvent } from 'react'
 import { filterUnfinishedTree, moveProject, newId, TAG_COLORS, taskStats, type Project, type Task } from '../../data'
-import { ArchiveIcon, GripIcon, MoreIcon, PlusIcon, TrashIcon } from '../icons'
+import { ArchiveIcon, GripIcon, MoreIcon, TrashIcon } from '../icons'
 import { dataStore, mutateData } from '../store'
 import { Checklist, type DropPlacement } from './Checklist'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -350,12 +350,9 @@ export function ProjectsBoard(): React.JSX.Element {
               placeholder="项目名称…"
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') addProject()
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) addProject()
               }}
             />
-            <button type="button" className="tp-btn" data-primary title="新建项目" onClick={addProject}>
-              <PlusIcon />
-            </button>
           </div>
         </div>
       </div>

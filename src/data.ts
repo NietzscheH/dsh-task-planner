@@ -515,7 +515,10 @@ export function serializeTasksMarkdown(list: Task[], depth = 0): string[] {
   const lines: string[] = []
   const indent = '  '.repeat(depth)
   for (const task of list) {
-    lines.push(`${indent}- [${task.done ? 'x' : ' '}] ${task.text}`)
+    // 多行任务文本：首行带列表标记，续行按 indent + 2 空格缩进（保持列表结构）
+    const [first = '', ...rest] = task.text.split('\n')
+    lines.push(`${indent}- [${task.done ? 'x' : ' '}] ${first}`)
+    for (const line of rest) lines.push(`${indent}  ${line}`)
     lines.push(...serializeTasksMarkdown(task.children, depth + 1))
   }
   return lines

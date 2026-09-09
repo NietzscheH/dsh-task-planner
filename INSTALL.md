@@ -90,10 +90,13 @@ node tests/browser-smoke.mjs    # 冒烟1：全交互（需测试实例 + headle
 node tests/browser-smoke2.mjs   # 冒烟2：刷新持久化/拖拽/导入导出/关页兜底
 node tests/browser-smoke3.mjs   # 冒烟3：主区域布局 + 常用标签
 node tests/browser-smoke4.mjs   # 冒烟4：缩略图/日期跳转/markdown 键盘交互/归档
+node tests/browser-smoke5.mjs   # 冒烟5：月外格/跨级拖拽/设置页/高度固定/隐藏已完成
 ```
 
 > 冒烟脚本支持第二个参数指定实例地址（默认 3081）：
 > `node tests/browser-smoke4.mjs http://127.0.0.1:3080`。
 > 所有冒烟都是快照-还原模式，不会清除已保存数据。
+> 新版 DSH 的浏览器会话需要令牌：从实例启动输出取 `?token=...` 的值，
+> 以 `DSH_TEST_TOKEN=<token>` 环境变量运行冒烟脚本。
 
 改动代码后：`pnpm run build` → 重启 dsh web（或刷新页面）→ 生效。

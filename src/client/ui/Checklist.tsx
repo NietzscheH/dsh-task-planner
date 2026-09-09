@@ -7,7 +7,7 @@
  * - 顶部输入框支持粘贴 markdown checklist 文本批量导入；
  * - 拖拽手柄可对任务排序（落点上半=插前、下半=插后，支持跨层级移动）。
  */
-import { useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
 import {
   addTask, indentTask, insertAfter, moveTask, outdentTask, parseChecklistMarkdown,
   removeTask, renameTask, taskStats, toggleTask, type Task,
@@ -61,10 +61,18 @@ interface TaskRowProps {
 
 function TaskRow(props: TaskRowProps): React.JSX.Element {
   const { task, prevId, parentId, mutate, onFocusTop } = props
-  const inputRef = useRef<HTMLInputElement | null>(null)
+  const inputRef = useRef<HTMLTextAreaElement | null>(null)
 
-  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
+  // 自动高度：随内容（含换行）增高，长任务名多行显示
+  useLayoutEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [task.text])
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       if (task.text.trim() === '') {
         inputRef.current?.blur() // 空行失焦即删除
@@ -121,10 +129,11 @@ function TaskRow(props: TaskRowProps): React.JSX.Element {
         >
           {task.done ? <CheckIcon /> : null}
         </button>
-        <input
+        <textarea
           ref={inputRef}
           className="tp-check-text-input"
           data-task-input={task.id}
+          rows={1}
           defaultValue={task.text}
           placeholder="输入任务…"
           spellCheck={false}
@@ -267,7 +276,7 @@ export function Checklist({ list, mutate, placeholder }: ChecklistProps): React.
           placeholder={placeholder ?? '输入任务，回车添加…'}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
               e.preventDefault()
               addFromTop()
             }
@@ -278,9 +287,6 @@ export function Checklist({ list, mutate, placeholder }: ChecklistProps): React.
           }}
           onPaste={onPaste}
         />
-        <button type="button" className="tp-btn" data-primary onClick={addFromTop}>
-          添加
-        </button>
       </div>
       {list.length === 0 ? (
         <div className="tp-check-empty">还没有任务，从上方输入框添加（支持粘贴 markdown 清单）</div>

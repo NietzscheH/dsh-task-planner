@@ -5,6 +5,9 @@
  * 运行：node tests/browser-smoke3.mjs [baseUrl]
  */
 const BASE = process.argv[2] ?? 'http://127.0.0.1:3081'
+// 新版 DSH 的浏览器会话令牌（从实例启动输出获取）：设置 DSH_TEST_TOKEN 后自动拼进 URL
+const TOKEN = process.env.DSH_TEST_TOKEN ?? ''
+const HOME = TOKEN ? `${BASE}/?token=${encodeURIComponent(TOKEN)}` : `${BASE}/`
 const CDP_BASE = 'http://127.0.0.1:9222'
 
 function fail(message) {
@@ -62,7 +65,7 @@ async function newTab() {
 const SET_INPUT = (selector, value) => `(() => {
   const input = document.querySelector(${JSON.stringify(selector)})
   if (!input) return false
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)})
+  Object.getOwnPropertyDescriptor((input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype), 'value').set.call(input, ${JSON.stringify(value)})
   input.dispatchEvent(new Event('input', { bubbles: true }))
   return true
 })()`
@@ -82,7 +85,7 @@ async function main() {
   const ct = await newTab()
   await ct.send('Page.enable')
   await ct.send('Runtime.enable')
-  await ct.send('Page.navigate', { url: `${BASE}/` })
+  await ct.send('Page.navigate', { url: HOME })
   await sleep(6000)
   if (!(await ct.evaluate(`!!document.querySelector('.tp-mini-cal')`))) fail('按钮未出现')
   await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`)

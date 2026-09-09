@@ -1,5 +1,8 @@
 /** 主实例只读探针：验证插件在更新后的 dsh 上正常渲染。不修改任何数据。 */
 const BASE = process.argv[2] ?? 'http://127.0.0.1:3080'
+// 新版 DSH 的浏览器会话令牌（从实例启动输出获取）：设置 DSH_TEST_TOKEN 后自动拼进 URL
+const TOKEN = process.env.DSH_TEST_TOKEN ?? ''
+const HOME = TOKEN ? `${BASE}/?token=${encodeURIComponent(TOKEN)}` : `${BASE}/`
 const CDP_BASE = 'http://127.0.0.1:9222'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const fail = (m) => { console.error('FAIL: ' + m); process.exit(1) }
@@ -30,7 +33,7 @@ async function main() {
   await send('Page.enable')
   await send('Runtime.enable')
   await send('Log.enable')
-  await send('Page.navigate', { url: `${BASE}/` })
+  await send('Page.navigate', { url: HOME })
   await sleep(7000)
 
   const state = await ev(`({

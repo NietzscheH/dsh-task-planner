@@ -7,6 +7,9 @@
  * 运行：node tests/browser-smoke.mjs [baseUrl]
  */
 const BASE = process.argv[2] ?? 'http://127.0.0.1:3081'
+// 新版 DSH 的浏览器会话令牌（从实例启动输出获取）：设置 DSH_TEST_TOKEN 后自动拼进 URL
+const TOKEN = process.env.DSH_TEST_TOKEN ?? ''
+const HOME = TOKEN ? `${BASE}/?token=${encodeURIComponent(TOKEN)}` : `${BASE}/`
 const CDP_BASE = 'http://127.0.0.1:9222'
 
 function fail(message) {
@@ -70,7 +73,7 @@ async function main() {
   const SET_INPUT = (selector, value) => `(() => {
     const input = document.querySelector(${JSON.stringify(selector)})
     if (!input) return false
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)})
+    Object.getOwnPropertyDescriptor((input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype), 'value').set.call(input, ${JSON.stringify(value)})
     input.dispatchEvent(new Event('input', { bubbles: true }))
     return true
   })()`
@@ -84,7 +87,7 @@ async function main() {
   // 数据安全：本测试不再重置数据；结束时还原快照（见文件末尾 wrapper）。
 
   // 2. 打开测试实例
-  await send('Page.navigate', { url: `${BASE}/` })
+  await send('Page.navigate', { url: HOME })
   await sleep(6000) // 等待 shell + client bundle 加载
 
   const ready = await evaluate(`({ ready: document.readyState, toggle: !!document.querySelector('.tp-mini-cal'), bodyLen: document.body.innerHTML.length })`)
@@ -173,7 +176,7 @@ async function main() {
   const subtaskRow = await evaluate(`(() => {
     const input = document.activeElement
     if (!input || !input.classList.contains('tp-check-text-input') || input.value !== '') return false
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '子任务A')
+    Object.getOwnPropertyDescriptor((input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype), 'value').set.call(input, '子任务A')
     input.dispatchEvent(new Event('input', { bubbles: true }))
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
     return true
@@ -226,7 +229,7 @@ async function main() {
   // 10. 项目：创建独立项目卡 + 项目任务
   await evaluate(SET_INPUT('.tp-proj-new-input', '网站重构'))
   await sleep(100)
-  await evaluate(`document.querySelector('.tp-proj-new .tp-btn[data-primary]').click(); true`)
+  await evaluate(`(() => { const i = document.querySelector('.tp-proj-new-input'); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true })()`)
   await sleep(400)
   const projectCard = await evaluate(`(() => {
     const card = [...document.querySelectorAll('.tp-proj-card[data-project-id]')].find(c => c.querySelector('.tp-proj-title').textContent === '网站重构')
