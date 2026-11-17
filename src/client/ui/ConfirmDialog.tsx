@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { sidebarWidth } from '../layout'
+import { sidebarColumn, sidebarWidth } from '../layout'
 
 export interface ConfirmDialogProps {
   title: string
@@ -22,10 +22,9 @@ export function ConfirmDialog({
   useEffect(() => {
     const update = () => setLeft(sidebarWidth())
     update()
-    const overlay = document.querySelector('[data-shell-overlay]')
-    const sidebarCol = overlay?.parentElement?.firstElementChild
-    const observer = sidebarCol instanceof HTMLElement ? new ResizeObserver(update) : null
-    if (observer && sidebarCol instanceof HTMLElement) observer.observe(sidebarCol)
+    const sidebarCol = sidebarColumn()
+    const observer = sidebarCol !== null ? new ResizeObserver(update) : null
+    if (observer !== null && sidebarCol !== null) observer.observe(sidebarCol)
     window.addEventListener('resize', update)
     // 捕获阶段拦截 Esc：只取消弹窗，不冒泡到面板的 Esc 关闭监听。
     const onKey = (e: KeyboardEvent) => {

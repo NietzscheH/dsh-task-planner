@@ -12,7 +12,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { normalizeData, serializeTasksMarkdown, todayKey } from '../../data'
-import { sidebarWidth } from '../layout'
+import { isDrawerMode, sidebarColumn, sidebarWidth } from '../layout'
 import { CloseIcon, DocIcon, DownloadIcon, RefreshIcon, UploadIcon } from '../icons'
 import { dataStore, panelStore, retryLoad, runAutoRoll, saveNow, useDataState, usePanelState } from '../store'
 import { CalendarBoard } from './CalendarBoard'
@@ -83,10 +83,31 @@ export function TaskPlannerPanel(): React.JSX.Element | null {
   // 懒初始化：首帧即真实侧边栏宽度，避免从 0 动画滑入导致的闪烁；
   // 测量失败回退 264（侧边栏最小展开宽度），而不是 0（全屏盖住侧边栏）。
   const [left, setLeft] = useState(() => {
+    // 抽屉模式：侧边栏是覆盖层，面板占满主区域；测量失败回退 264（侧边栏最小宽）
+    if (isDrawerMode()) return 0
     const width = sidebarWidth()
     return width > 0 ? width : 264
   })
   const [narrowPx, setNarrowPx] = useState(280)
+
+  // 文件导入：新版 shell 下 React 的 onChange 对 file input 不触发，用原生 change 监听。
+  // 依赖 panel.open：面板关闭时 input 未挂载，打开后重新挂监听。
+  useEffect(() => {
+    if (!panel.open) return undefined
+    const input = fileInput.current
+    if (input === null) return undefined
+    const onFileChange = () => {
+      const file = input.files?.[0]
+      input.value = ''
+      if (file) {
+        void importData(file, (message) => {
+          dataStore.update((s) => { s.saveError = `导入失败：${message}` })
+        })
+      }
+    }
+    input.addEventListener('change', onFileChange)
+    return () => input.removeEventListener('change', onFileChange)
+  }, [panel.open])
 
   useEffect(() => {
     if (!panel.open) return
@@ -102,18 +123,23 @@ export function TaskPlannerPanel(): React.JSX.Element | null {
   useEffect(() => {
     if (!panel.open) return
     const update = () => {
+      // 抽屉模式：侧边栏是覆盖层，面板占满主区域（权威值 0）；
+      // 宽视口：跟随侧边栏列宽度；极早期测量不到时回退 264。
+      if (isDrawerMode()) {
+        setLeft(0)
+        return
+      }
       const width = sidebarWidth()
       if (width > 0) setLeft(width)
+      else setLeft(264)
     }
     update()
-    const overlay = document.querySelector('[data-shell-overlay]')
-    const sidebarCol = overlay?.parentElement?.firstElementChild
-    if (!(sidebarCol instanceof HTMLElement)) return undefined
-    const observer = new ResizeObserver(update)
-    observer.observe(sidebarCol)
+    const sidebarCol = sidebarColumn()
+    const observer = sidebarCol !== null ? new ResizeObserver(update) : null
+    if (observer !== null && sidebarCol !== null) observer.observe(sidebarCol)
     window.addEventListener('resize', update)
     return () => {
-      observer.disconnect()
+      observer?.disconnect()
       window.removeEventListener('resize', update)
     }
   }, [panel.open])
@@ -141,7 +167,7 @@ export function TaskPlannerPanel(): React.JSX.Element | null {
     if (!board) return
     const update = () => {
       const width = Math.round(board.getBoundingClientRect().width)
-      if (width > 120) setNarrowPx(width)
+      if (width > 40) setNarrowPx(width)
     }
     update()
     const observer = new ResizeObserver(update)
@@ -226,16 +252,8 @@ export function TaskPlannerPanel(): React.JSX.Element | null {
         ref={fileInput}
         type="file"
         accept="application/json,.json"
+        data-tp-import=""
         style={{ display: 'none' }}
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          e.target.value = ''
-          if (file) {
-            void importData(file, (message) => {
-              dataStore.update((s) => { s.saveError = `导入失败：${message}` })
-            })
-          }
-        }}
       />
     </div>
   )

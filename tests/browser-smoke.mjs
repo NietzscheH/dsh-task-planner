@@ -81,6 +81,8 @@ async function main() {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
   await send('Page.enable')
+  await send('Network.enable')
+  await send('Network.setCacheDisabled', { cacheDisabled: true })
   await send('Runtime.enable')
   await send('Log.enable')
 
@@ -89,6 +91,14 @@ async function main() {
   // 2. 打开测试实例
   await send('Page.navigate', { url: HOME })
   await sleep(6000) // 等待 shell + client bundle 加载
+  // 新版 DSH 首次启动的「预览版说明」弹窗会让应用根节点 inert（焦点不可用），先关掉
+  await evaluate(`(() => {
+    const dlg = document.querySelector('[class*="_dialog_"]')
+    const btn = dlg?.querySelector('button')
+    if (btn) btn.click()
+    return !!btn
+  })()`)
+  await sleep(400)
 
   const ready = await evaluate(`({ ready: document.readyState, toggle: !!document.querySelector('.tp-mini-cal'), bodyLen: document.body.innerHTML.length })`)
   if (ready.ready !== 'complete') fail(`页面未加载完成: ${ready.ready}`)
@@ -255,10 +265,20 @@ async function main() {
   const layout = await evaluate(`(() => {
     const o = document.querySelector('.tp-overlay')
     const p = document.querySelector('.tp-panel')
-    const sidebarCol = document.querySelector('[data-shell-overlay]').parentElement.firstElementChild
-    const sidebarRect = sidebarCol.getBoundingClientRect()
+    const frame = document.querySelector('[data-shell-overlay]').parentElement
+    const sidebarCol = frame.querySelector('[class*="sidebarCol"]')
+    const sidebarRect = sidebarCol ? sidebarCol.getBoundingClientRect() : { width: 0 }
+    const drawer = !!frame.querySelector('[data-sidebar-mask]')
     const overlayRect = o.getBoundingClientRect()
-    const style = { position: getComputedStyle(o).position, panelWidth: p.offsetWidth, panelHeight: p.offsetHeight, overlayLeft: Math.round(overlayRect.left), sidebarWidth: Math.round(sidebarRect.width) }
+    const style = {
+      position: getComputedStyle(o).position,
+      panelWidth: p.offsetWidth,
+      panelHeight: p.offsetHeight,
+      overlayLeft: Math.round(overlayRect.left),
+      sidebarWidth: Math.round(sidebarRect.width),
+      drawer,
+      expectedLeft: drawer ? 0 : Math.round(sidebarRect.width),
+    }
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     return style
   })()`)
@@ -267,7 +287,7 @@ async function main() {
   if (!closed) fail('Esc 未关闭面板')
   if (layout.position !== 'absolute') fail(`浮层 position 应为 absolute，实际 ${layout.position}`)
   if (layout.panelWidth < 400 || layout.panelHeight < 300) fail(`面板尺寸异常: ${JSON.stringify(layout)}`)
-  if (Math.abs(layout.overlayLeft - layout.sidebarWidth) > 2) fail(`浮层未对齐侧边栏右缘: overlayLeft=${layout.overlayLeft} sidebarWidth=${layout.sidebarWidth}`)
+  if (Math.abs(layout.overlayLeft - layout.expectedLeft) > 2) fail(`浮层未对齐侧边栏右缘: overlayLeft=${layout.overlayLeft} 期望 ${layout.expectedLeft}（drawer=${layout.drawer}）`)
   console.log(`OK Esc 关闭面板；浮层左缘=${layout.overlayLeft}（侧边栏 ${layout.sidebarWidth}），面板 ${layout.panelWidth}x${layout.panelHeight}`)
 
   // 12. 重新打开面板，日期/周状态保留

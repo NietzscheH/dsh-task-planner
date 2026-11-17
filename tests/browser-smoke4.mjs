@@ -75,15 +75,25 @@ async function main() {
   })()`
 
   await send('Page.enable')
+  await send('Network.enable')
+  await send('Network.setCacheDisabled', { cacheDisabled: true })
   await send('Runtime.enable')
   await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DL_DIR })
   await send('Page.navigate', { url: HOME })
   await sleep(6000)
+  // 新版 DSH 首次启动的「预览版说明」弹窗会让应用根节点 inert（焦点不可用），先关掉
+  await evaluate(`(() => {
+    const dlg = document.querySelector('[class*="_dialog_"]')
+    const btn = dlg?.querySelector('button')
+    if (btn) btn.click()
+    return !!btn
+  })()`)
+  await sleep(300)
 
   // 1. 缩略图存在（headless 下侧边栏折叠为窄轨 → 纯色点日历 42 格）
   const thumb = await evaluate(`({
     exists: !!document.querySelector('.tp-mini-cal'),
-    railCells: document.querySelectorAll('.tp-mini-rail-cell').length,
+    railCells: document.querySelectorAll('.tp-mini-cell, .tp-mini-rail-cell').length,
     wide: document.querySelector('.tp-mini-cal').dataset.wide !== undefined,
   })`)
   if (!thumb.exists) fail('侧边栏月历缩略图未出现')
@@ -318,7 +328,7 @@ async function main() {
     const a = cards.find(c => c.querySelector('.tp-proj-title')?.textContent === '拖拽项目A')
     if (!a) return 'NO CARD A'
     const rect = a.getBoundingClientRect()
-    const opts = { dataTransfer: window.__smokeDt, bubbles: true, cancelable: true, clientX: rect.left + 2 }
+    const opts = { dataTransfer: window.__smokeDt, bubbles: true, cancelable: true, clientY: rect.top + 2 }
     a.dispatchEvent(new DragEvent('dragover', opts))
     return 'OK'
   })()`)
@@ -327,7 +337,7 @@ async function main() {
     const cards = [...document.querySelectorAll('.tp-proj-card[data-project-id]')]
     const a = cards.find(c => c.querySelector('.tp-proj-title')?.textContent === '拖拽项目A')
     const rect = a.getBoundingClientRect()
-    const opts = { dataTransfer: window.__smokeDt, bubbles: true, cancelable: true, clientX: rect.left + 2 }
+    const opts = { dataTransfer: window.__smokeDt, bubbles: true, cancelable: true, clientY: rect.top + 2 }
     a.dispatchEvent(new DragEvent('drop', opts))
     return 'OK'
   })()`)
@@ -471,7 +481,7 @@ async function main() {
   await sleep(300)
   // 先记录点击目标日期，再点击（点击月外格后缩略图会跳到该日期所在月）
   const clickDate = await evaluate(`(() => {
-    const cell = document.querySelector('.tp-mini-rail-cell[data-date]')
+    const cell = document.querySelector('.tp-mini-cell[data-date], .tp-mini-rail-cell[data-date]')
     if (!cell) return null
     const date = cell.dataset.date
     cell.click()

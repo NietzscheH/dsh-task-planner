@@ -90,9 +90,19 @@ async function main() {
   const original = await apiGet()
   const ct = await newTab()
   await ct.send('Page.enable')
+  await ct.send('Network.enable')
+  await ct.send('Network.setCacheDisabled', { cacheDisabled: true })
   await ct.send('Runtime.enable')
   await ct.send('Page.navigate', { url: HOME })
   await sleep(6000)
+  // 新版 DSH 首次启动的「预览版说明」弹窗会让应用根节点 inert（焦点不可用），先关掉
+  await ct.evaluate(`(() => {
+    const dlg = document.querySelector('[class*="_dialog_"]')
+    const btn = dlg?.querySelector('button')
+    if (btn) btn.click()
+    return !!btn
+  })()`)
+  await sleep(300)
   await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`)
   await sleep(500)
 
@@ -133,16 +143,19 @@ async function main() {
   await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`) // 关
   await sleep(300)
   const thumb = await ct.evaluate(`(() => {
-    const cells = [...document.querySelectorAll('.tp-mini-rail-cell')]
+    const cells = [...document.querySelectorAll('.tp-mini-cell, .tp-mini-rail-cell')]
     const tagged = cells.find(c => c.dataset.date === ${JSON.stringify('')} + '') // 占位，下面用 API 日期
     return { count: cells.length, allHaveDate: cells.every(c => !!c.dataset.date) }
   })()`)
   if (thumb.count !== 42 || !thumb.allHaveDate) fail(`缩略图格子异常: ${JSON.stringify(thumb)}`)
   const thumbTagged = await ct.evaluate(`(() => {
-    const cell = document.querySelector('.tp-mini-rail-cell[data-date="${outTag.date}"]')
+    const cell = document.querySelector('.tp-mini-cell[data-date="${outTag.date}"], .tp-mini-rail-cell[data-date="${outTag.date}"]')
     if (!cell) return null
-    const style = getComputedStyle(cell)
-    return { hasColor: style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.backgroundColor !== 'transparent' }
+    const dot = cell.querySelector('.tp-mini-dot')
+    const dotBg = dot ? getComputedStyle(dot).backgroundColor : ''
+    const cellBg = getComputedStyle(cell).backgroundColor
+    const visible = (v) => v !== '' && v !== 'rgba(0, 0, 0, 0)' && v !== 'transparent'
+    return { hasColor: visible(dotBg) || visible(cellBg) }
   })()`)
   if (!thumbTagged?.hasColor) fail('缩略图月外格未显示标签颜色')
   console.log('OK 缩略图 42 格全有日期，月外标签色点显示')
@@ -514,6 +527,80 @@ async function main() {
   })()`)
   if (shiftEnter.rows !== 1) fail(`Shift+Enter 不应新建任务: ${JSON.stringify(shiftEnter)}`)
   console.log('OK Shift+Enter 不新建任务（仅换行）')
+
+  // ---------- 9. 项目瀑布流：首行填满、最短列分配、无行内空白 ----------
+  const mkTasks = (n) => Array.from({ length: n }, (_, i) => task(`t-${n}-${i}`, `任务${i}`))
+  await apiPut({
+    version: 1, tags: [], daily: {}, weekly: {}, monthly: {},
+    projects: [
+      { id: 'mw1', name: '短项目1', tasks: mkTasks(1), archived: false, color: '', hideDone: false },
+      { id: 'mw2', name: '高项目2', tasks: mkTasks(12), archived: false, color: '', hideDone: false },
+      { id: 'mw3', name: '短项目3', tasks: mkTasks(2), archived: false, color: '', hideDone: false },
+      { id: 'mw4', name: '中项目4', tasks: mkTasks(5), archived: false, color: '', hideDone: false },
+      { id: 'mw5', name: '中项目5', tasks: mkTasks(4), archived: false, color: '', hideDone: false },
+    ],
+    tagPresets: [], settings: baseSettings,
+  })
+  await ct.evaluate(`location.reload(); true`)
+  await sleep(6000)
+  await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`)
+  await sleep(800)
+  const masonry = await ct.evaluate(`(() => {
+    const cols = [...document.querySelectorAll('.tp-proj-col')]
+    const cards = [...document.querySelectorAll('.tp-proj-grid [data-proj-card]')].map(el => {
+      const r = el.getBoundingClientRect()
+      return { id: el.dataset.projCard, left: Math.round(r.left), top: Math.round(r.top), h: Math.round(r.height) }
+    })
+    const n = cols.length
+    // 第一行 = 几何上位于最顶部的卡片集合（DOM 顺序是列优先，不能按索引取）
+    const minTop = Math.min(...cards.map(c => c.top))
+    const firstRow = cards.filter(c => Math.abs(c.top - minTop) <= 2)
+    const firstRowSameTop = firstRow.length === n
+    const firstRowDistinctLeft = new Set(firstRow.map(c => c.left)).size === n
+    // 每列内部：x 相同、y 递增
+    const perColOk = cols.every(col => {
+      const items = cards.filter(c => {
+        const el = document.querySelector('[data-proj-card="' + c.id + '"]')
+        return el && el.closest('.tp-proj-col') === col
+      })
+      return items.every((c, i) => i === 0 || (c.left === items[0].left && c.top > items[i - 1].top))
+    })
+    return { colCount: n, cardCount: cards.length, firstRowSameTop, firstRowDistinctLeft, perColOk }
+  })()`)
+  if (masonry.colCount < 2) fail(`多列布局未生效: ${JSON.stringify(masonry)}`)
+  if (masonry.cardCount !== 6) fail(`卡片数应为 5 项目 + 新建卡 = 6，实际 ${masonry.cardCount}`)
+  if (!masonry.firstRowSameTop || !masonry.firstRowDistinctLeft) fail(`首行未填满: ${JSON.stringify(masonry)}`)
+  if (!masonry.perColOk) fail(`列内卡片堆叠异常: ${JSON.stringify(masonry)}`)
+  console.log(`OK 项目瀑布流：${masonry.colCount} 列，首行填满，列内纵向堆叠无行内空白`)
+
+  // 拖拽按上下落点：把第 5 个项目拖到第 1 个项目上方
+  await ct.evaluate(`(() => {
+    const card = [...document.querySelectorAll('.tp-proj-grid [data-proj-card]')].find(c => c.querySelector('.tp-proj-title')?.textContent === '中项目5')
+    window.__dt5 = new DataTransfer()
+    card.querySelector('.tp-drag-handle').dispatchEvent(new DragEvent('dragstart', { dataTransfer: window.__dt5, bubbles: true, cancelable: true }))
+    return true
+  })()`)
+  await sleep(300)
+  await ct.evaluate(`(() => {
+    const card = [...document.querySelectorAll('.tp-proj-grid [data-proj-card]')].find(c => c.querySelector('.tp-proj-title')?.textContent === '短项目1')
+    const target = card.getBoundingClientRect()
+    const opts = { dataTransfer: window.__dt5, bubbles: true, cancelable: true, clientY: target.top + 2 }
+    card.dispatchEvent(new DragEvent('dragover', opts))
+    return true
+  })()`)
+  await sleep(200)
+  await ct.evaluate(`(() => {
+    const card = [...document.querySelectorAll('.tp-proj-grid [data-proj-card]')].find(c => c.querySelector('.tp-proj-title')?.textContent === '短项目1')
+    const target = card.getBoundingClientRect()
+    const opts = { dataTransfer: window.__dt5, bubbles: true, cancelable: true, clientY: target.top + 2 }
+    card.dispatchEvent(new DragEvent('drop', opts))
+    return true
+  })()`)
+  await sleep(800)
+  const dragged = await apiGet()
+  const names = dragged.projects.map((p) => p.name)
+  if (names[0] !== '中项目5') fail(`上下落点拖拽未生效: ${JSON.stringify(names)}`)
+  console.log('OK 项目拖拽按上下落点排序生效')
 
   ct.close()
   await sleep(1500)

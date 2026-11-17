@@ -165,7 +165,8 @@ const CSS = `
 .tp-check-empty{padding:24px 0;text-align:center;color:var(--dsw-alias-label-tertiary,#818b98);font-size:14px}
 
 /* 项目卡片 */
-.tp-proj-grid{display:grid;grid-template-columns:repeat(auto-fill,var(--tp-narrow,280px));gap:16px;align-items:start}
+.tp-proj-grid{display:flex;gap:16px;align-items:flex-start}
+.tp-proj-col{flex:0 0 var(--tp-narrow,280px);min-width:0;display:flex;flex-direction:column;gap:16px}
 .tp-proj-card{min-width:0;display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--dsw-alias-border-l2,#d1d9e0);border-radius:12px;background:var(--dsw-alias-bg-layer-2,transparent)}
 .tp-proj-new{border-style:dashed;background:transparent}
 .tp-proj-card[data-drop=before]{box-shadow:inset 2px 0 0 var(--dsw-alias-brand-primary,#2f81f7)}

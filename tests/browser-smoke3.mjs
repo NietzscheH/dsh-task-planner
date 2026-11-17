@@ -84,45 +84,60 @@ async function main() {
 
   const ct = await newTab()
   await ct.send('Page.enable')
+  await ct.send('Network.enable')
+  await ct.send('Network.setCacheDisabled', { cacheDisabled: true })
   await ct.send('Runtime.enable')
   await ct.send('Page.navigate', { url: HOME })
   await sleep(6000)
   if (!(await ct.evaluate(`!!document.querySelector('.tp-mini-cal')`))) fail('按钮未出现')
+  // 新版 DSH 首次启动的「预览版说明」弹窗会让应用根节点 inert（焦点不可用），先关掉
+  await ct.evaluate(`(() => {
+    const dlg = document.querySelector('[class*="_dialog_"]')
+    const btn = dlg?.querySelector('button')
+    if (btn) btn.click()
+    return !!btn
+  })()`)
+  await sleep(300)
   await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`)
   await sleep(500)
 
   // ---------- 1. 布局：浮层对齐侧边栏右缘，侧边栏可见可点 ----------
   const layout = await ct.evaluate(`(() => {
     const overlay = document.querySelector('[data-shell-overlay]')
-    const sidebarCol = overlay.parentElement.firstElementChild
-    const sidebarRect = sidebarCol.getBoundingClientRect()
+    const frame = overlay.parentElement
+    const sidebarCol = frame.querySelector('[class*="sidebarCol"]')
+    const sidebarRect = sidebarCol ? sidebarCol.getBoundingClientRect() : { width: 0, x: 0, y: 0, height: 0 }
+    const drawer = !!frame.querySelector('[data-sidebar-mask]')
     const overlayRect = document.querySelector('.tp-overlay').getBoundingClientRect()
-    const hit = document.elementFromPoint(sidebarRect.x + sidebarRect.width / 2, sidebarRect.y + sidebarRect.height / 2)
+    const hit = drawer ? null : document.elementFromPoint(sidebarRect.x + sidebarRect.width / 2, sidebarRect.y + sidebarRect.height / 2)
     return {
       sidebarWidth: Math.round(sidebarRect.width),
       overlayLeft: Math.round(overlayRect.left),
-      sidebarHit: hit ? hit.closest('.tp-panel') === null : false,
+      drawer,
+      expectedLeft: drawer ? 0 : Math.round(sidebarRect.width),
+      sidebarHit: drawer ? true : (hit ? hit.closest('.tp-panel') === null : false),
     }
   })()`)
   if (layout.sidebarWidth < 56) fail(`侧边栏宽度异常: ${layout.sidebarWidth}`)
-  if (Math.abs(layout.overlayLeft - layout.sidebarWidth) > 2) fail(`浮层左缘 ${layout.overlayLeft} 未对齐侧边栏右缘 ${layout.sidebarWidth}`)
+  if (Math.abs(layout.overlayLeft - layout.expectedLeft) > 2) fail(`浮层左缘 ${layout.overlayLeft} 未对齐期望 ${layout.expectedLeft}（drawer=${layout.drawer}）`)
   if (!layout.sidebarHit) fail('侧边栏被面板覆盖（elementFromPoint 命中面板）')
   console.log(`OK 布局：浮层左缘=${layout.overlayLeft}，侧边栏宽=${layout.sidebarWidth}，侧边栏未被遮挡`)
 
   // 缩略图：占满页脚容器整行、不溢出（防回归：曾收缩到 120px 且窄轨溢出）
   const thumb = await ct.evaluate(`(() => {
     const cal = document.querySelector('.tp-mini-cal')
-    const sidebarCol = document.querySelector('[data-shell-overlay]').parentElement.firstElementChild
+    // 新版 shell：缩略图所在容器是侧边栏底部的 footerActions，按它判断占满
+    const container = cal.parentElement?.parentElement ?? cal.parentElement
     return {
       calW: Math.round(cal.getBoundingClientRect().width),
       scrollW: cal.scrollWidth,
       clientW: cal.clientWidth,
-      sidebarW: Math.round(sidebarCol.getBoundingClientRect().width),
+      containerW: Math.round(container.getBoundingClientRect().width),
     }
   })()`)
   if (thumb.scrollW > thumb.clientW) fail(`缩略图溢出容器: scroll=${thumb.scrollW} client=${thumb.clientW}`)
-  if (thumb.calW < thumb.sidebarW - 2) fail(`缩略图未占满宽度: cal=${thumb.calW} sidebar=${thumb.sidebarW}`)
-  console.log(`OK 缩略图占满容器（宽 ${thumb.calW}px = 侧边栏 ${thumb.sidebarW}px）无溢出`)
+  if (thumb.calW < thumb.containerW - 2) fail(`缩略图未占满宽度: cal=${thumb.calW} container=${thumb.containerW}`)
+  console.log(`OK 缩略图占满容器（宽 ${thumb.calW}px = 容器 ${thumb.containerW}px）无溢出`)
 
   // 侧边栏按钮仍可点（此时面板开着，再点 toggle 应关闭）
   await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`)

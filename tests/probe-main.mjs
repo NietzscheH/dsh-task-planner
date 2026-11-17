@@ -31,6 +31,8 @@ async function main() {
   }
 
   await send('Page.enable')
+  await send('Network.enable')
+  await send('Network.setCacheDisabled', { cacheDisabled: true })
   await send('Runtime.enable')
   await send('Log.enable')
   await send('Page.navigate', { url: HOME })
@@ -39,7 +41,7 @@ async function main() {
   const state = await ev(`({
     title: document.title,
     thumb: !!document.querySelector('.tp-mini-cal'),
-    railCells: document.querySelectorAll('.tp-mini-rail-cell').length,
+    railCells: document.querySelectorAll('.tp-mini-cell, .tp-mini-rail-cell').length,
   })`)
   console.log('页面标题:', state.title)
   if (!state.thumb) fail('缩略图未出现')
@@ -70,7 +72,7 @@ async function main() {
   await ev(`document.querySelector('.tp-mini-cal').click(); true`) // 关
   await sleep(400)
   const clickDate = await ev(`(() => {
-    const c = document.querySelector('.tp-mini-rail-cell[data-date]')
+    const c = document.querySelector('.tp-mini-cell[data-date], .tp-mini-rail-cell[data-date]')
     if (!c) return null
     const date = c.dataset.date
     c.click()

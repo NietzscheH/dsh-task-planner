@@ -82,6 +82,14 @@ async function apiData() {
 
 async function openPanel(ct) {
   await sleep(5500)
+  // 新版 DSH 首次启动的「预览版说明」弹窗会让应用根节点 inert（焦点不可用），先关掉
+  await ct.evaluate(`(() => {
+    const dlg = document.querySelector('[class*="_dialog_"]')
+    const btn = dlg?.querySelector('button')
+    if (btn) btn.click()
+    return !!btn
+  })()`)
+  await sleep(300)
   const hasToggle = await ct.evaluate(`!!document.querySelector('.tp-mini-cal')`)
   if (!hasToggle) fail('按钮未出现')
   await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`)
@@ -98,6 +106,8 @@ async function main() {
   {
     const ct = await newTab()
     await ct.send('Page.enable')
+  await ct.send('Network.enable')
+  await ct.send('Network.setCacheDisabled', { cacheDisabled: true })
     await ct.send('Runtime.enable')
     await ct.send('Page.navigate', { url: HOME })
     await openPanel(ct)
@@ -199,7 +209,7 @@ async function main() {
     await ct.send('Page.navigate', { url: HOME })
     await openPanel(ct)
     const doc = await ct.send('DOM.getDocument')
-    const node = await ct.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: 'input[type=file]' })
+    const node = await ct.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: 'input[type=file][data-tp-import]' })
     await ct.send('DOM.setFileInputFiles', { nodeId: node.nodeId, files: [importFile] })
     await sleep(1200)
     const data = await apiData()

@@ -5,7 +5,7 @@
  * 颜色选择后卡片背景淡染（color-mix 12%）。归档项目从标题栏
  * 「已归档」按钮弹出浮窗一键恢复。
  */
-import { useState, type DragEvent, type KeyboardEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
 import { filterUnfinishedTree, moveProject, newId, TAG_COLORS, taskStats, type Project, type Task } from '../../data'
 import { ArchiveIcon, GripIcon, MoreIcon, TrashIcon } from '../icons'
 import { dataStore, mutateData } from '../store'
@@ -87,6 +87,7 @@ function ProjectCard(props: ProjectCardProps): React.JSX.Element {
     <div
       className="tp-proj-card"
       data-project-id={project.id}
+      data-proj-card={project.id}
       data-drop={props.dropPlacement ?? undefined}
       style={project.color ? { background: `color-mix(in srgb, ${project.color} 12%, transparent)` } : undefined}
       onDragOver={(e) => props.onDragOverCard(e, project.id)}
@@ -228,6 +229,11 @@ function ProjectCard(props: ProjectCardProps): React.JSX.Element {
   )
 }
 
+/** 瀑布流列间距。 */
+const GAP = 16
+/** 「新建项目」卡片在分配流里的伪 id。 */
+const NEW_CARD = '__new__'
+
 export function ProjectsBoard(): React.JSX.Element {
   const data = dataStore.getSnapshot().data
   const [newName, setNewName] = useState('')
@@ -237,6 +243,7 @@ export function ProjectsBoard(): React.JSX.Element {
 
   const activeProjects = data.projects.filter((p) => !p.archived)
   const archivedProjects = data.projects.filter((p) => p.archived)
+  const [cols, setCols] = useState<string[][]>([])
 
   const addProject = () => {
     const name = newName.trim()
@@ -252,7 +259,7 @@ export function ProjectsBoard(): React.JSX.Element {
     e.preventDefault()
     e.dataTransfer.dropEffect = 'move'
     const rect = e.currentTarget.getBoundingClientRect()
-    const placement: DropPlacement = e.clientX < rect.left + rect.width / 2 ? 'before' : 'after'
+    const placement: DropPlacement = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
     setDrop((current) => (current?.id === id && current.placement === placement ? current : { id, placement }))
   }
 
@@ -260,7 +267,7 @@ export function ProjectsBoard(): React.JSX.Element {
     if (!dragId) return
     e.preventDefault()
     const rect = e.currentTarget.getBoundingClientRect()
-    const placement: DropPlacement = e.clientX < rect.left + rect.width / 2 ? 'before' : 'after'
+    const placement: DropPlacement = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
     mutateData((d) => {
       moveProject(d.projects, dragId, id, placement)
     })
@@ -274,6 +281,61 @@ export function ProjectsBoard(): React.JSX.Element {
       if (p) p.archived = false
     })
   }
+
+  // ---- 瀑布流：分列容器 + 最短列分配（Google Keep 式） ----
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const heightsRef = useRef(new Map<string, number>())
+  const settledRef = useRef('')
+  const [colCount, setColCount] = useState(1)
+  const [settle, setSettle] = useState(0)
+  const orderedIds = [...activeProjects.map((p) => p.id), NEW_CARD]
+  const layoutKey = `${orderedIds.join('|')}#${colCount}`
+
+  // 列数：容器宽度 / 卡片宽度（--tp-narrow）
+  useLayoutEffect(() => {
+    const el = rootRef.current
+    if (!el) return undefined
+    const update = () => {
+      const width = el.clientWidth
+      const raw = getComputedStyle(el).getPropertyValue('--tp-narrow').trim()
+      const cardWidth = Number.parseFloat(raw) || 280
+      setColCount(Math.max(1, Math.floor((width + GAP) / (cardWidth + GAP))))
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  // 分配：按顺序放进当前最矮的列（同高取最左）→ 首行先填满，之后进最矮列。
+  // 只在「项目集合/顺序/列数」变化时重算；内容变化不重排（稳定不跳动）。
+  useLayoutEffect(() => {
+    const heights = new Array<number>(colCount).fill(0)
+    const cols: string[][] = Array.from({ length: colCount }, () => [])
+    for (const id of orderedIds) {
+      let best = 0
+      for (let i = 1; i < colCount; i++) {
+        if (heights[i] < heights[best] - 0.5) best = i
+      }
+      cols[best].push(id)
+      heights[best] += (heightsRef.current.get(id) ?? 160) + GAP
+    }
+    setCols(cols)
+  }, [layoutKey, settle]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 渲染后测量卡片高度；每个布局键首次测量完成后按真实高度再平衡一次
+  useLayoutEffect(() => {
+    const el = rootRef.current
+    if (!el) return
+    for (const node of el.querySelectorAll<HTMLElement>('[data-proj-card]')) {
+      const id = node.dataset.projCard
+      if (id) heightsRef.current.set(id, node.getBoundingClientRect().height)
+    }
+    if (settledRef.current !== layoutKey) {
+      settledRef.current = layoutKey
+      setSettle((n) => n + 1)
+    }
+  })
 
   return (
     <div>
@@ -323,38 +385,50 @@ export function ProjectsBoard(): React.JSX.Element {
           ) : null}
         </div>
       </div>
-      <div className="tp-proj-grid">
-        {activeProjects.map((project) => (
-          <ProjectCard
-            key={project.id}
-            project={project}
-            dragId={dragId}
-            dropPlacement={drop?.id === project.id ? drop.placement : null}
-            onDragStartProject={(id) => setDragId(id)}
-            onDragEndProject={() => {
-              setDragId(null)
-              setDrop(null)
-            }}
-            onDragOverCard={handleDragOver}
-            onDropCard={handleDrop}
-          />
+      <div className="tp-proj-grid" ref={rootRef}>
+        {cols.map((colIds, columnIndex) => (
+          <div className="tp-proj-col" key={columnIndex}>
+            {colIds.map((id) => {
+              if (id === NEW_CARD) {
+                return (
+                  <div className="tp-proj-card tp-proj-new" key={NEW_CARD} data-proj-card={NEW_CARD}>
+                    <div className="tp-proj-head">
+                      <span className="tp-proj-title">新建项目</span>
+                    </div>
+                    <div className="tp-check-add" style={{ marginBottom: 0 }}>
+                      <input
+                        className="tp-check-input tp-proj-new-input"
+                        value={newName}
+                        placeholder="项目名称…"
+                        onChange={(e) => setNewName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.nativeEvent.isComposing) addProject()
+                        }}
+                      />
+                    </div>
+                  </div>
+                )
+              }
+              const project = activeProjects.find((p) => p.id === id)
+              if (!project) return null
+              return (
+                <ProjectCard
+                  key={id}
+                  project={project}
+                  dragId={dragId}
+                  dropPlacement={drop?.id === project.id ? drop.placement : null}
+                  onDragStartProject={(pid) => setDragId(pid)}
+                  onDragEndProject={() => {
+                    setDragId(null)
+                    setDrop(null)
+                  }}
+                  onDragOverCard={handleDragOver}
+                  onDropCard={handleDrop}
+                />
+              )
+            })}
+          </div>
         ))}
-        <div className="tp-proj-card tp-proj-new">
-          <div className="tp-proj-head">
-            <span className="tp-proj-title">新建项目</span>
-          </div>
-          <div className="tp-check-add" style={{ marginBottom: 0 }}>
-            <input
-              className="tp-check-input tp-proj-new-input"
-              value={newName}
-              placeholder="项目名称…"
-              onChange={(e) => setNewName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing) addProject()
-              }}
-            />
-          </div>
-        </div>
       </div>
       {activeProjects.length === 0 ? (
         <div className="tp-check-empty">还没有项目，从上方新建一个吧</div>
