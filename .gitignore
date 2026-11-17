@@ -3,3 +3,4 @@ tests/browser-smoke.png
 *.log
 .DS_Store
 tests/*.png
+.vscode/

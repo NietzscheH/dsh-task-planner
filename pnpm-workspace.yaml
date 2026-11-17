@@ -1,0 +1,9 @@
+minimumReleaseAgeExclude:
+  - '@deepseek-ai/dsh-client-store@0.1.5-rc.1'
+  - '@deepseek-ai/dsh-client-ui-layout@0.1.5-rc.1'
+  - '@deepseek-ai/dsh-client-ui-renderer@0.1.5-rc.1'
+  - '@deepseek-ai/dsh-client-ui-settings-general@0.1.5-rc.1'
+  - '@deepseek-ai/dsh-client-ui-sidebar@0.1.5-rc.1'
+  - '@deepseek-ai/dsh-invariants@0.1.5-rc.1'
+  - '@deepseek-ai/dsh-storage-domain@0.1.5-rc.1'
+  - '@deepseek-ai/dsh-storage@0.1.5-rc.1'
