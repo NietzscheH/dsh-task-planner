@@ -6,7 +6,7 @@
 import { useMemo } from 'react'
 import {
   addDays, addWeeks, copyUnfinished, currentWeekKey, formatDayLabel, formatWeekLabel,
-  moveUnfinished, taskStats, todayKey, type Task, type TaskPlannerData,
+  moveUnfinished, projectDoneOn, taskStats, todayKey, type Project, type Task, type TaskPlannerData,
 } from '../../data'
 import { ChevronLeftIcon, ChevronRightIcon } from '../icons'
 import { dataStore, mutateData, panelStore, usePanelState } from '../store'
@@ -44,6 +44,31 @@ interface PanelViewState {
 function resetToCurrent(state: PanelViewState, kind: ChecklistKind): void {
   if (kind === 'daily') state.dailyDate = todayKey()
   else state.weeklyWeek = currentWeekKey()
+}
+
+/** 「项目完成」只读列表：嵌在日任务板块内，不新增板块、不写数据。 */
+function ProjectDoneGroup({ projects, dateKey }: { projects: Project[]; dateKey: string }): React.JSX.Element | null {
+  const entries = projectDoneOn(projects, dateKey)
+  if (entries.length === 0) return null
+  return (
+    <div className="tp-projdone">
+      <div className="tp-projdone-head">
+        项目完成 <span className="tp-check-count">{entries.length}</span>
+      </div>
+      {entries.map((entry) => (
+        <div
+          key={entry.taskId}
+          className="tp-projdone-row"
+          style={{ paddingLeft: entry.depth * 14 }}
+          title={`${entry.projectName} · ${entry.text}`}
+        >
+          <span className="tp-projdone-check">✓</span>
+          <span className="tp-projdone-text">{entry.text}</span>
+          <span className="tp-projdone-project">{entry.projectName}</span>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 export function ChecklistBoard({ kind }: { kind: ChecklistKind }): React.JSX.Element {
@@ -122,6 +147,8 @@ export function ChecklistBoard({ kind }: { kind: ChecklistKind }): React.JSX.Ele
         mutate={mutate}
         placeholder={kind === 'daily' ? '添加当天任务…' : '添加本周任务…'}
       />
+
+      {kind === 'daily' ? <ProjectDoneGroup projects={data.projects} dateKey={key} /> : null}
     </div>
   )
 }

@@ -14,6 +14,8 @@ const taskSchema: z.ZodType<import('./data').Task> = z.lazy(() =>
     id: z.string(),
     text: z.string(),
     done: z.boolean(),
+    // default：旧数据没有完成日期，视为未完成。
+    doneAt: z.string().default(''),
     children: z.array(taskSchema),
   }),
 )

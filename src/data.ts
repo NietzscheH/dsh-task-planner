@@ -26,6 +26,8 @@ export interface Task {
   id: string
   text: string
   done: boolean
+  /** 完成日期（'YYYY-MM-DD'，未完成时为空串）：用于「项目完成」记录。 */
+  doneAt: string
   children: Task[]
 }
 
@@ -91,10 +93,21 @@ export function normalizeData(value: unknown): TaskPlannerData | null {
   const v = value as TaskPlannerData
   if (!Array.isArray(v.tagPresets)) v.tagPresets = []
   if (typeof v.weekly !== 'object' || v.weekly === null || Array.isArray(v.weekly)) v.weekly = {}
+  // 旧数据没有 doneAt 字段：各任务树补齐为空串（未完成语义）
+  const normalizeTasks = (list: Task[]): void => {
+    for (const task of list) {
+      if (typeof task.doneAt !== 'string') task.doneAt = ''
+      normalizeTasks(task.children)
+    }
+  }
+  for (const list of Object.values(v.daily)) normalizeTasks(list)
+  for (const list of Object.values(v.weekly)) normalizeTasks(list)
+  if (v.monthly) for (const list of Object.values(v.monthly)) normalizeTasks(list)
   for (const project of v.projects) {
     if (typeof project.archived !== 'boolean') project.archived = false
     if (typeof project.color !== 'string') project.color = ''
     if (typeof project.hideDone !== 'boolean') project.hideDone = false
+    normalizeTasks(project.tasks)
   }
   const rawSettings = (typeof v.settings === 'object' && v.settings !== null) ? v.settings as Partial<PlannerSettings> : {}
   v.settings = {
@@ -249,7 +262,7 @@ export function formatWeekLabel(weekKey: string): string {
 // ---------- 清单树助手（原地修改，供 immer draft 或单测直接使用） ----------
 
 export function newTask(text: string): Task {
-  return { id: newId(), text, done: false, children: [] }
+  return { id: newId(), text, done: false, doneAt: '', children: [] }
 }
 
 /** 深度查找任务节点，返回父列表与下标，找不到返回 null。 */
@@ -280,7 +293,10 @@ export function addSubtask(list: Task[], parentId: string, text: string): Task |
 export function toggleTask(list: Task[], id: string): boolean {
   const found = findTask(list, id)
   if (!found) return false
-  found.list[found.index].done = !found.list[found.index].done
+  const task = found.list[found.index]
+  task.done = !task.done
+  // 完成日期：勾选时记今天，取消时清空（「项目完成」视图据此按日期筛选）。
+  task.doneAt = task.done ? todayKey() : ''
   return true
 }
 
@@ -414,6 +430,36 @@ export interface TaskStats {
   done: number
 }
 
+export interface ProjectDoneEntry {
+  projectId: string
+  projectName: string
+  taskId: string
+  text: string
+  /** 缩进层级（0 = 项目顶层任务）。 */
+  depth: number
+}
+
+/**
+ * 某日完成的项目任务（按项目顺序、树顺序展开，含子任务）。
+ * 只读视图：不生成数据，取消勾选后 doneAt 清空即自动消失。
+ */
+export function projectDoneOn(projects: Project[], dateKey: string): ProjectDoneEntry[] {
+  const entries: ProjectDoneEntry[] = []
+  const walk = (projectId: string, projectName: string, tasks: Task[], depth: number): void => {
+    for (const task of tasks) {
+      if (task.done && task.doneAt === dateKey) {
+        entries.push({ projectId, projectName, taskId: task.id, text: task.text, depth })
+      }
+      walk(projectId, projectName, task.children, depth + 1)
+    }
+  }
+  for (const project of projects) {
+    if (project.archived) continue
+    walk(project.id, project.name, project.tasks, 0)
+  }
+  return entries
+}
+
 /** 递归统计完成度（含子任务）。 */
 export function taskStats(list: Task[]): TaskStats {
   let total = 0
@@ -479,7 +525,7 @@ export function filterUnfinishedTree(tasks: Task[]): Task[] {
 
 /** 深度克隆任务（保留 id，用于复制顺延的去重）。 */
 function cloneTask(task: Task): Task {
-  return { id: task.id, text: task.text, done: task.done, children: task.children.map(cloneTask) }
+  return { id: task.id, text: task.text, done: task.done, doneAt: task.doneAt, children: task.children.map(cloneTask) }
 }
 
 /**

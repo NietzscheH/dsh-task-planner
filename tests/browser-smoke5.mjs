@@ -602,6 +602,53 @@ async function main() {
   if (names[0] !== '中项目5') fail(`上下落点拖拽未生效: ${JSON.stringify(names)}`)
   console.log('OK 项目拖拽按上下落点排序生效')
 
+  // ---------- 10. 项目完成：嵌入日任务板块的只读记录 ----------
+  await apiPut({
+    version: 1, tags: [], daily: {}, weekly: {}, monthly: {},
+    projects: [{ id: 'p-done', name: '完成记录项目', tasks: [task('pd-1', '项目任务甲'), task('pd-2', '项目任务乙')], archived: false, color: '', hideDone: false }],
+    tagPresets: [], settings: baseSettings,
+  })
+  await ct.evaluate(`location.reload(); true`)
+  await sleep(6000)
+  await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`)
+  await sleep(800)
+  // 勾选项目任务 → 日任务板块内出现「项目完成」分组
+  await ct.evaluate(`(() => {
+    const card = document.querySelector('.tp-proj-card[data-project-id="p-done"]')
+    const row = [...card.querySelectorAll('.tp-check-row')].find(r => r.querySelector('.tp-check-text-input')?.value === '项目任务甲')
+    row.querySelector('.tp-check-box').click()
+    return true
+  })()`)
+  await sleep(700)
+  const doneGroup = await ct.evaluate(`(() => {
+    const daily = document.querySelector('[data-board="daily"]')
+    const group = daily?.querySelector('.tp-projdone')
+    const topChildren = document.querySelector('.tp-board-top')?.children.length ?? 0
+    return {
+      exists: !!group,
+      insideDaily: !!group && group.closest('[data-board="daily"]') !== null,
+      texts: group ? [...group.querySelectorAll('.tp-projdone-text')].map(t => t.textContent) : [],
+      project: group?.querySelector('.tp-projdone-project')?.textContent ?? null,
+      topChildren,
+    }
+  })()`)
+  if (!doneGroup.exists || !doneGroup.insideDaily) fail(`项目完成分组未嵌入日任务板块: ${JSON.stringify(doneGroup)}`)
+  if (!doneGroup.texts.includes('项目任务甲')) fail(`项目完成分组内容不对: ${JSON.stringify(doneGroup.texts)}`)
+  if (doneGroup.project !== '完成记录项目') fail(`项目名徽标不对: ${doneGroup.project}`)
+  if (doneGroup.topChildren !== 3) fail(`不应新增板块: 上半区列数=${doneGroup.topChildren}`)
+  console.log('OK 项目完成记录嵌在日任务板块内（含项目名徽标，未新增板块）')
+  // 取消勾选 → 分组消失
+  await ct.evaluate(`(() => {
+    const card = document.querySelector('.tp-proj-card[data-project-id="p-done"]')
+    const row = [...card.querySelectorAll('.tp-check-row')].find(r => r.querySelector('.tp-check-text-input')?.value === '项目任务甲')
+    row.querySelector('.tp-check-box').click()
+    return true
+  })()`)
+  await sleep(700)
+  const gone = await ct.evaluate(`!document.querySelector('[data-board="daily"] .tp-projdone')`)
+  if (!gone) fail('取消勾选后项目完成分组未消失')
+  console.log('OK 取消勾选项目任务后记录自动消失（无同步逻辑）')
+
   ct.close()
   await sleep(1500)
   await apiPut(original)

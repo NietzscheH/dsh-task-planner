@@ -162,6 +162,12 @@ const CSS = `
 .tp-check-btn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#1f2328)}
 .tp-check-btn[data-danger]:hover{color:var(--dsw-alias-state-error-primary,#e5484d)}
 .tp-check-children{margin-left:22px;padding-left:10px;border-left:1px solid var(--dsw-alias-border-l2,#d1d9e0);display:flex;flex-direction:column;gap:2px}
+.tp-projdone{margin-top:14px;padding-top:10px;border-top:1px dashed var(--dsw-alias-border-l2,#d1d9e0)}
+.tp-projdone-head{display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:12px;font-weight:600;color:var(--dsw-alias-label-tertiary,#818b98)}
+.tp-projdone-row{display:flex;align-items:flex-start;gap:6px;padding:2px 0;font-size:13px;line-height:18px;color:var(--dsw-alias-label-tertiary,#818b98)}
+.tp-projdone-check{flex:none;width:14px;height:14px;margin-top:2px;border-radius:50%;background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#2da44e) 16%,transparent);color:var(--dsw-alias-state-success-primary,#2da44e);font-size:10px;line-height:14px;text-align:center}
+.tp-projdone-text{flex:1;min-width:0;word-break:break-word}
+.tp-projdone-project{flex:none;font-size:11px;padding:0 6px;border-radius:999px;background:var(--dsw-alias-fill-l2,rgba(0,0,0,.06))}
 .tp-check-empty{padding:24px 0;text-align:center;color:var(--dsw-alias-label-tertiary,#818b98);font-size:14px}
 
 /* 项目卡片 */
