@@ -21,7 +21,7 @@
    cd /path/to/task-planner
    git remote add origin git@github.com:USER/dsh-task-planner.git
    git push -u origin main
-   git push origin v1.0.0
+   git push origin v1.1.0
    ```
 
    仓库已包含构建产物 `lib/`，其他设备无需构建。
@@ -35,7 +35,7 @@
 
    ```jsonc
    "dependencies": {
-     "@dsh-external/dsh-task-planner": "github:USER/dsh-task-planner#v1.0.0"
+     "@dsh-external/dsh-task-planner": "github:USER/dsh-task-planner#v1.1.0"
    },
    "dsh": { "profile": { "bundles": [
      // 原有 bundles...
@@ -63,8 +63,8 @@
 ## 三、更新插件到新版本
 
 1. 本机：改代码 → `pnpm run check` → `pnpm run build` → 提交 →
-   打新标签 `git tag -a v1.0.1 -m ...` → `git push origin main v1.0.1`。
-2. 其他设备：把 profile 里的 `#v1.0.0` 改成 `#v1.0.1` 后
+   打新标签 `git tag -a v1.1.1 -m ...` → `git push origin main v1.1.1`。
+2. 其他设备：把 profile 里的 `#v1.1.0` 改成 `#v1.1.1` 后
    `pnpm install` 并重启（或改 `#main` 跟随最新）。
 
 ## 四、回滚

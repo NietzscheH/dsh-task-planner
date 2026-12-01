@@ -16,7 +16,7 @@
 
    ```diff
      "dependencies": {
-   +   "@dsh-external/dsh-task-planner": "link:/Users/yuqiaohuang/Desktop/dsh-test/task-planner",
+   +   "@dsh-external/dsh-task-planner": "link:/path/to/task-planner",
         "@deepseek-ai/dsh-mcp-client": "0.1.0-rc.6",
         ...
       },
