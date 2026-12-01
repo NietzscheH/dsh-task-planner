@@ -637,6 +637,12 @@ async function main() {
   if (doneGroup.project !== '完成记录项目') fail(`项目名徽标不对: ${doneGroup.project}`)
   if (doneGroup.topChildren !== 3) fail(`不应新增板块: 上半区列数=${doneGroup.topChildren}`)
   console.log('OK 项目完成记录嵌在日任务板块内（含项目名徽标，未新增板块）')
+  // 落盘校验：doneAt 必须真的写进 host，否则重启后记录会消失（曾因旧 node 半边剥字段漏检）
+  await sleep(900)
+  data = await apiGet()
+  const savedDoneTask = data.projects.find((p) => p.id === 'p-done')?.tasks.find((t) => t.id === 'pd-1')
+  if (savedDoneTask?.doneAt !== key(0)) fail(`doneAt 未落盘: ${JSON.stringify(savedDoneTask?.doneAt)}，期望 ${key(0)}`)
+  console.log('OK doneAt 已持久化到 host（重启后不会丢）')
   // 取消勾选 → 分组消失
   await ct.evaluate(`(() => {
     const card = document.querySelector('.tp-proj-card[data-project-id="p-done"]')
