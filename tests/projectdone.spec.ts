@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addDays, emptyData, newTask, normalizeData, projectDoneOn, toggleTask, todayKey,
+  addDays, emptyData, newTask, normalizeData, projectDoneOn, toggleTask, todayKey, weeklyDoneOn,
   type Project, type Task,
 } from '../src/data'
 
@@ -69,5 +69,28 @@ describe('项目完成记录（只读视图）', () => {
     expect(data).not.toBeNull()
     expect(data!.daily[today][0].doneAt).toBe('')
     expect(data!.projects[0].tasks[0].doneAt).toBe('')
+  })
+})
+
+describe('周任务完成记录（只读视图）', () => {
+  it('weeklyDoneOn：按完成日期筛选、跨周、含子任务层级、按周排序', () => {
+    const oldWeek = '2026-11-23'
+    const thisWeek = '2026-11-30'
+    const weekly: Record<string, Task[]> = {
+      [thisWeek]: [
+        tree('本周完成任务', true, today),
+        tree('本周未完成'),
+        tree('本周父完成', true, today, [tree('本周子完成', true, today)]),
+      ],
+      [oldWeek]: [tree('上周完成任务', true, today)],
+    }
+    const entries = weeklyDoneOn(weekly, today)
+    expect(entries.map((e) => [e.weekKey, e.text, e.depth])).toEqual([
+      [oldWeek, '上周完成任务', 0],
+      [thisWeek, '本周完成任务', 0],
+      [thisWeek, '本周父完成', 0],
+      [thisWeek, '本周子完成', 1],
+    ])
+    expect(weeklyDoneOn(weekly, yesterday)).toEqual([])
   })
 })

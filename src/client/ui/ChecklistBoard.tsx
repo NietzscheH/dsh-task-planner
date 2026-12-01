@@ -6,7 +6,7 @@
 import { useMemo } from 'react'
 import {
   addDays, addWeeks, copyUnfinished, currentWeekKey, formatDayLabel, formatWeekLabel,
-  moveUnfinished, projectDoneOn, taskStats, todayKey, type Project, type Task, type TaskPlannerData,
+  moveUnfinished, projectDoneOn, taskStats, todayKey, weeklyDoneOn, type Task, type TaskPlannerData,
 } from '../../data'
 import { ChevronLeftIcon, ChevronRightIcon } from '../icons'
 import { dataStore, mutateData, panelStore, usePanelState } from '../store'
@@ -46,28 +46,50 @@ function resetToCurrent(state: PanelViewState, kind: ChecklistKind): void {
   else state.weeklyWeek = currentWeekKey()
 }
 
-/** 「项目完成」只读列表：嵌在日任务板块内，不新增板块、不写数据。 */
-function ProjectDoneGroup({ projects, dateKey }: { projects: Project[]; dateKey: string }): React.JSX.Element | null {
-  const entries = projectDoneOn(projects, dateKey)
+interface DoneEntryView {
+  taskId: string
+  text: string
+  depth: number
+  badge: string
+}
+
+/** 「完成记录」只读列表：嵌在日任务板块内，不新增板块、不写数据。 */
+function DoneGroup({ title, entries }: { title: string; entries: DoneEntryView[] }): React.JSX.Element | null {
   if (entries.length === 0) return null
   return (
     <div className="tp-projdone">
       <div className="tp-projdone-head">
-        项目完成 <span className="tp-check-count">{entries.length}</span>
+        {title} <span className="tp-check-count">{entries.length}</span>
       </div>
       {entries.map((entry) => (
         <div
           key={entry.taskId}
           className="tp-projdone-row"
           style={{ paddingLeft: entry.depth * 14 }}
-          title={`${entry.projectName} · ${entry.text}`}
+          title={`${entry.badge} · ${entry.text}`}
         >
           <span className="tp-projdone-check">✓</span>
           <span className="tp-projdone-text">{entry.text}</span>
-          <span className="tp-projdone-project">{entry.projectName}</span>
+          <span className="tp-projdone-project">{entry.badge}</span>
         </div>
       ))}
     </div>
+  )
+}
+
+/** 某日完成的周任务 + 项目任务（只读，按日任务板当前浏览日期筛选）。 */
+function DoneOnDate({ data, dateKey }: { data: TaskPlannerData; dateKey: string }): React.JSX.Element {
+  const weekly = weeklyDoneOn(data.weekly, dateKey).map((e) => ({
+    taskId: e.taskId, text: e.text, depth: e.depth, badge: '周任务',
+  }))
+  const projects = projectDoneOn(data.projects, dateKey).map((e) => ({
+    taskId: e.taskId, text: e.text, depth: e.depth, badge: e.projectName,
+  }))
+  return (
+    <>
+      <DoneGroup title="周任务完成" entries={weekly} />
+      <DoneGroup title="项目完成" entries={projects} />
+    </>
   )
 }
 
@@ -148,7 +170,7 @@ export function ChecklistBoard({ kind }: { kind: ChecklistKind }): React.JSX.Ele
         placeholder={kind === 'daily' ? '添加当天任务…' : '添加本周任务…'}
       />
 
-      {kind === 'daily' ? <ProjectDoneGroup projects={data.projects} dateKey={key} /> : null}
+      {kind === 'daily' ? <DoneOnDate data={data} dateKey={key} /> : null}
     </div>
   )
 }

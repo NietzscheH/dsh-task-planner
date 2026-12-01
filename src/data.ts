@@ -460,6 +460,32 @@ export function projectDoneOn(projects: Project[], dateKey: string): ProjectDone
   return entries
 }
 
+export interface WeeklyDoneEntry {
+  weekKey: string
+  taskId: string
+  text: string
+  /** 缩进层级。 */
+  depth: number
+}
+
+/** 某日完成的周任务（跨所有周，按周顺序、树顺序展开，含子任务）。 */
+export function weeklyDoneOn(weekly: Record<string, Task[]>, dateKey: string): WeeklyDoneEntry[] {
+  const entries: WeeklyDoneEntry[] = []
+  const walk = (weekKey: string, tasks: Task[], depth: number): void => {
+    for (const task of tasks) {
+      if (task.done && task.doneAt === dateKey) {
+        entries.push({ weekKey, taskId: task.id, text: task.text, depth })
+      }
+      walk(weekKey, task.children, depth + 1)
+    }
+  }
+  for (const [weekKey, tasks] of Object.entries(weekly)) {
+    walk(weekKey, tasks, 0)
+  }
+  entries.sort((a, b) => (a.weekKey === b.weekKey ? 0 : a.weekKey < b.weekKey ? -1 : 1))
+  return entries
+}
+
 /** 递归统计完成度（含子任务）。 */
 export function taskStats(list: Task[]): TaskStats {
   let total = 0

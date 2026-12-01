@@ -649,6 +649,40 @@ async function main() {
   if (!gone) fail('取消勾选后项目完成分组未消失')
   console.log('OK 取消勾选项目任务后记录自动消失（无同步逻辑）')
 
+  // 周任务完成也出现在日任务板块
+  await ct.evaluate(`location.reload(); true`)
+  await sleep(6000)
+  await ct.evaluate(`document.querySelector('.tp-mini-cal').click(); true`)
+  await sleep(800)
+  await ct.evaluate(`(() => {
+    const board = document.querySelector('[data-board="weekly"]')
+    const input = board.querySelector('.tp-check-input')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '周任务甲')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    return true
+  })()`)
+  await sleep(700)
+  await ct.evaluate(`(() => {
+    const board = document.querySelector('[data-board="weekly"]')
+    const row = [...board.querySelectorAll('.tp-check-row')].find(r => r.querySelector('.tp-check-text-input')?.value === '周任务甲')
+    row.querySelector('.tp-check-box').click()
+    return true
+  })()`)
+  await sleep(700)
+  const weeklyDone = await ct.evaluate(`(() => {
+    const daily = document.querySelector('[data-board="daily"]')
+    const groups = [...daily.querySelectorAll('.tp-projdone')].map(g => ({
+      title: g.querySelector('.tp-projdone-head')?.textContent?.trim(),
+      texts: [...g.querySelectorAll('.tp-projdone-text')].map(t => t.textContent),
+    }))
+    return { groups }
+  })()`)
+  const weeklyGroup = weeklyDone.groups.find((g) => (g.title ?? '').startsWith('周任务完成'))
+  if (!weeklyGroup) fail(`周任务完成分组缺失: ${JSON.stringify(weeklyDone.groups)}`)
+  if (!weeklyGroup.texts.includes('周任务甲')) fail(`周任务完成分组内容不对: ${JSON.stringify(weeklyGroup)}`)
+  console.log('OK 勾选周任务后出现在日任务板块的「周任务完成」分组')
+
   ct.close()
   await sleep(1500)
   await apiPut(original)
