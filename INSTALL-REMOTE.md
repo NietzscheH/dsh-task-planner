@@ -14,12 +14,12 @@
 
 ## 一、本机：推送到 GitHub（一次性）
 
-1. 在 GitHub 新建空仓库（公开或私有均可），例如 `USER/dsh-task-planner`。
+1. 在 GitHub 新建空仓库（公开或私有均可），本仓库：`NietzscheH/dsh-task-planner`。
 2. 本机仓库添加远端并推送（分支与标签）：
 
    ```sh
    cd /path/to/task-planner
-   git remote add origin git@github.com:USER/dsh-task-planner.git
+   git remote add origin https://github.com/NietzscheH/dsh-task-planner.git
    git push -u origin main
    git push origin v1.1.0
    ```
@@ -35,7 +35,7 @@
 
    ```jsonc
    "dependencies": {
-     "@dsh-external/dsh-task-planner": "github:USER/dsh-task-planner#v1.1.0"
+     "@dsh-external/dsh-task-planner": "github:NietzscheH/dsh-task-planner#v1.1.0"
    },
    "dsh": { "profile": { "bundles": [
      // 原有 bundles...
